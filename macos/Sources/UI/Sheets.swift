@@ -487,11 +487,26 @@ struct SettingsSheet: View {
                     Toggle("", isOn: $draft.autoUpdate).labelsHidden().toggleStyle(.switch).tint(Theme.accent)
                 }
 
-                HStack {
+                HStack(spacing: 8) {
                     Text(updater.statusText.isEmpty ? L10n.t("upd.uptodate", updater.currentVersion) : updater.statusText)
                         .font(.system(size: 11.5))
                         .foregroundColor(Theme.textMuted)
                     Spacer()
+                    if let avail = updater.availableVersion, updater.downloadURL != nil {
+                        Button {
+                            let busy = engine.folders.contains(where: { $0.state == .syncing })
+                            updater.installNow(isBusy: busy)
+                        } label: {
+                            Text(updater.isDownloading ? L10n.t("upd.downloading") : L10n.t("upd.install", avail))
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundColor(Theme.onAccent)
+                                .padding(.horizontal, 10)
+                                .frame(height: 26)
+                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.accent))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(updater.isDownloading)
+                    }
                     Button {
                         updater.checkNow()
                     } label: {
@@ -503,6 +518,7 @@ struct SettingsSheet: View {
                             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.control))
                     }
                     .buttonStyle(.plain)
+                    .disabled(updater.isChecking || updater.isDownloading)
                 }
             }
             .padding(14)

@@ -101,6 +101,12 @@ private object AndroidL10n {
 @Composable
 private fun MSynchPortraitApp(engine: P2PClientServer) {
     val context = LocalContext.current
+    val updater = remember { AndroidUpdater(context.applicationContext) }
+    val updateState by updater.state.collectAsState()
+    LaunchedEffect(Unit) {
+        updater.checkDailyIfNeeded()
+    }
+
     var darkTheme by remember { mutableStateOf(true) }
     val p = if (darkTheme) FlatRoundColors.Dark else FlatRoundColors.LightSand
 
@@ -190,6 +196,59 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
+                        // Bannière mise à jour disponible (si détectée sur GitHub Releases)
+                        val availVer = updateState.availableVersion
+                        if (availVer != null) {
+                            item {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(p.card)
+                                        .border(0.5.dp, p.border, RoundedCornerShape(14.dp))
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        PastelBadge(
+                                            AndroidL10n.t("Mise à jour v$availVer", "Update v$availVer"),
+                                            p.cyanBg,
+                                            p.cyanFg
+                                        )
+                                        Text(
+                                            updateState.statusMessage,
+                                            color = p.textMuted,
+                                            fontSize = 11.5.sp,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (updateState.isDownloading) {
+                                        LinearProgressIndicator(
+                                            progress = { updateState.downloadProgress },
+                                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+                                            color = p.accent,
+                                            trackColor = p.control
+                                        )
+                                    }
+                                    FlatButton(
+                                        p,
+                                        if (updateState.isDownloading)
+                                            AndroidL10n.t("Téléchargement…", "Downloading…")
+                                        else
+                                            AndroidL10n.t("Télécharger et installer", "Download & install"),
+                                        primary = true
+                                    ) {
+                                        updater.downloadAndInstall()
+                                    }
+                                }
+                            }
+                        }
+
                         // Bannière permission stockage Android 11+ si manquante
                         if (!hasAllFilesAccess && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                             item {
@@ -616,6 +675,75 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                 darkTheme = !darkTheme
                             }
                         }
+                        // Carte Mises à jour automatiques (GitHub Releases)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(p.card)
+                                .border(0.5.dp, p.border, RoundedCornerShape(14.dp))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        AndroidL10n.t("Mises à jour automatiques", "Automatic updates"),
+                                        color = p.textStrong,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.5.sp
+                                    )
+                                    Text(
+                                        AndroidL10n.t(
+                                            "Vérification quotidienne sur GitHub Releases",
+                                            "Daily check on GitHub Releases"
+                                        ),
+                                        color = p.textMuted,
+                                        fontSize = 11.5.sp
+                                    )
+                                }
+                                Switch(
+                                    checked = updateState.autoUpdate,
+                                    onCheckedChange = { updater.setAutoUpdate(it) },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = p.onAccent,
+                                        checkedTrackColor = p.accent
+                                    )
+                                )
+                            }
+                            Text(updateState.statusMessage, color = p.textMuted, fontSize = 12.sp)
+                            if (updateState.isDownloading) {
+                                LinearProgressIndicator(
+                                    progress = { updateState.downloadProgress },
+                                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+                                    color = p.accent,
+                                    trackColor = p.control
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlatButton(
+                                    p,
+                                    if (updateState.isChecking)
+                                        AndroidL10n.t("Vérification…", "Checking…")
+                                    else
+                                        AndroidL10n.t("Rechercher", "Check now"),
+                                    primary = updateState.availableVersion == null
+                                ) {
+                                    updater.checkNow()
+                                }
+                                val avail = updateState.availableVersion
+                                if (avail != null) {
+                                    FlatButton(
+                                        p,
+                                        AndroidL10n.t("Installer v$avail", "Install v$avail"),
+                                        primary = true
+                                    ) {
+                                        updater.downloadAndInstall()
+                                    }
+                                }
+                            }
+                        }
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -625,7 +753,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text("mSYNCH Android v1.1.0", color = p.textStrong, fontWeight = FontWeight.SemiBold)
+                            Text("mSYNCH Android v${updateState.currentVersion}", color = p.textStrong, fontWeight = FontWeight.SemiBold)
                             Text("Starbudweiser & Gemini (Google)", color = p.text, fontSize = 12.sp)
                             Text("DESKTOP MAC TOOLKIT · MIT License © 2026", color = p.textMuted, fontSize = 11.sp)
                         }

@@ -47,9 +47,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 onOpenSettings: { [weak self] in self?.showSettingsSheet = true },
                 onOpenAbout: { [weak self] in AboutWindowController.shared.show(relativeTo: self?.window) }
             )
-            if engine.settings.autoUpdate {
-                updater.checkNow()
-            }
+            updater.startDailyTimer(
+                isBusy: { [weak self] in
+                    guard let eng = self?.engine else { return true }
+                    return eng.folders.contains(where: { $0.state == .syncing })
+                },
+                autoUpdate: { [weak self] in
+                    self?.engine.settings.autoUpdate ?? false
+                }
+            )
         }
 
         if let capIdx = args.firstIndex(of: "--capture"), capIdx + 1 < args.count {

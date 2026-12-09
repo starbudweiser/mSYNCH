@@ -182,6 +182,11 @@ enum L10n {
             "upd.checking": "Vérification en cours…",
             "upd.uptodate": "mSYNCH est à jour (v%@).",
             "upd.available": "Version %@ disponible.",
+            "upd.install": "Installer v%@",
+            "upd.downloading": "Téléchargement et vérification…",
+            "upd.err.download": "Échec du téléchargement de la mise à jour.",
+            "upd.err.signature": "Signature Developer ID invalide.",
+            "upd.err.version": "Version téléchargée incompatible.",
             "upd.error": "Impossible de vérifier les mises à jour."
         ],
         "en": [
@@ -321,6 +326,11 @@ enum L10n {
             "upd.checking": "Checking…",
             "upd.uptodate": "mSYNCH is up to date (v%@).",
             "upd.available": "Version %@ is available.",
+            "upd.install": "Install v%@",
+            "upd.downloading": "Downloading and verifying…",
+            "upd.err.download": "Failed to download the update.",
+            "upd.err.signature": "Invalid Developer ID code signature.",
+            "upd.err.version": "Downloaded version is not compatible.",
             "upd.error": "Unable to check for updates."
         ],
         "es": [
@@ -460,6 +470,11 @@ enum L10n {
             "upd.checking": "Comprobando…",
             "upd.uptodate": "mSYNCH está actualizado (v%@).",
             "upd.available": "Versión %@ disponible.",
+            "upd.install": "Instalar v%@",
+            "upd.downloading": "Descargando y verificando…",
+            "upd.err.download": "Error al descargar la actualización.",
+            "upd.err.signature": "Firma Developer ID no válida.",
+            "upd.err.version": "Versión descargada incompatible.",
             "upd.error": "No se pudieron comprobar las actualizaciones."
         ],
         "it": [
@@ -599,6 +614,11 @@ enum L10n {
             "upd.checking": "Controllo in corso…",
             "upd.uptodate": "mSYNCH è aggiornato (v%@).",
             "upd.available": "Versione %@ disponibile.",
+            "upd.install": "Installa v%@",
+            "upd.downloading": "Download e verifica…",
+            "upd.err.download": "Impossibile scaricare l'aggiornamento.",
+            "upd.err.signature": "Firma Developer ID non valida.",
+            "upd.err.version": "Versione scaricata non compatibile.",
             "upd.error": "Impossibile controllare gli aggiornamenti."
         ]
     ]
