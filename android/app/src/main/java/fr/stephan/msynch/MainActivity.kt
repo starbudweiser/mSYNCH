@@ -114,6 +114,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
     val offers by engine.remoteOffers.collectAsState()
     val peers by engine.peers.collectAsState()
     val events by engine.events.collectAsState()
+    val lastError by engine.lastError.collectAsState()
 
     var currentTab by remember { mutableStateOf(PortraitTab.FOLDERS) }
     var showPairDialog by remember { mutableStateOf(false) }
@@ -196,6 +197,27 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
+                        // Bannière d'erreur de synchronisation/stockage si présente
+                        val errMsg = lastError
+                        if (errMsg != null) {
+                            item {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(p.card)
+                                        .border(0.5.dp, p.border, RoundedCornerShape(14.dp))
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    PastelBadge("Erreur", p.coralBg, p.coralFg)
+                                    Text(errMsg, color = p.text, fontSize = 11.5.sp, modifier = Modifier.weight(1f))
+                                    FlatButton(p, "OK", primary = false) { engine.clearError() }
+                                }
+                            }
+                        }
+
                         // Bannière mise à jour disponible (si détectée sur GitHub Releases)
                         val availVer = updateState.availableVersion
                         if (availVer != null) {

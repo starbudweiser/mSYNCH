@@ -4,12 +4,13 @@ import Foundation
 enum FolderIndexer {
     static let blockSize = 128 * 1024 // 128 KiB (identique sur Android)
 
-    static func scanFolder(at rootPath: String, ignoreRaw: String) -> [FileIndexEntry] {
+    static func scanFolder(at rootPath: String, ignoreRaw: String, previous: [FileIndexEntry] = []) -> [FileIndexEntry] {
         let fm = FileManager.default
         let rootURL = URL(fileURLWithPath: rootPath).standardizedFileURL
         guard fm.fileExists(atPath: rootURL.path) else { return [] }
 
         let rules = IgnoreRules(raw: ignoreRaw)
+        let prevMap = Dictionary(uniqueKeysWithValues: previous.map { ($0.relativePath, $0) })
         var entries: [FileIndexEntry] = []
 
         guard let enumerator = fm.enumerator(
@@ -40,7 +41,9 @@ enum FolderIndexer {
             let size = Int64(values.fileSize ?? 0)
             let mtimeMs = Int64((values.contentModificationDate?.timeIntervalSince1970 ?? 0) * 1000)
 
-            if let (fileHash, blockHashes) = hashFile(at: fileURL) {
+            if let cached = prevMap[relPath], cached.size == size, cached.mtimeMs == mtimeMs, !cached.deleted {
+                entries.append(cached)
+            } else if let (fileHash, blockHashes) = hashFile(at: fileURL) {
                 entries.append(FileIndexEntry(
                     relativePath: relPath,
                     size: size,

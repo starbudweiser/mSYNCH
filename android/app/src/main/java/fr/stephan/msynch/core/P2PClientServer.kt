@@ -1,11 +1,13 @@
 package fr.stephan.msynch.core
 
 import android.content.Context
+import android.media.MediaScannerConnection
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Environment
 import android.util.Base64
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
@@ -63,14 +65,21 @@ class P2PClientServer(
     val identity: DeviceIdentity,
     private val port: Int = 22840
 ) {
+    private data class DownloadTask(
+        val peerId: String,
+        val folderId: String,
+        val entry: FileIndexEntry
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var serverSocket: ServerSocket? = null
     private val outputs = ConcurrentHashMap<String, DataOutputStream>()
     private val connectingHosts = ConcurrentHashMap.newKeySet<String>()
-    private val incomingBuffers = ConcurrentHashMap<String, MutableMap<Int, ByteArray>>()
-    private val expectedEntries = ConcurrentHashMap<String, FileIndexEntry>()
     private val localIndexes = ConcurrentHashMap<String, List<FileIndexEntry>>()
     private val pendingRemoteIndexes = ConcurrentHashMap<String, Pair<String, JSONObject>>()
+    private val queuedKeys = ConcurrentHashMap.newKeySet<String>()
+    private val blockWaiters = ConcurrentHashMap<String, CompletableDeferred<ByteArray>>()
+    private val downloadQueue = Channel<DownloadTask>(Channel.UNLIMITED)
 
     private val _folders = MutableStateFlow<List<AndroidSyncFolder>>(loadSavedFolders())
     val folders = _folders.asStateFlow()
@@ -84,12 +93,20 @@ class P2PClientServer(
     private val _events = MutableStateFlow<List<AndroidTransferEvent>>(emptyList())
     val events = _events.asStateFlow()
 
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError = _lastError.asStateFlow()
+
+    fun clearError() {
+        _lastError.value = null
+    }
+
     private var nsdManager: NsdManager? = null
     private var registrationListener: NsdManager.RegistrationListener? = null
     private var discoveryListener: NsdManager.DiscoveryListener? = null
 
     fun start() {
         startServer()
+        startDownloadWorker()
         registerAndDiscoverNsd()
         startReconnectLoop()
         scanAllFolders()
@@ -256,7 +273,7 @@ class P2PClientServer(
             val updated = _folders.value.map { f ->
                 if (f.paused) f
                 else {
-                    val entries = FolderIndexer.scanFolder(File(f.localPath))
+                    val entries = FolderIndexer.scanFolder(File(f.localPath), localIndexes[f.id] ?: emptyList())
                     val total = entries.sumOf { it.size }
                     localIndexes[f.id] = entries
                     broadcastIndex(f.id, entries)
@@ -418,11 +435,117 @@ class P2PClientServer(
         }
     }
 
+    private fun startDownloadWorker() {
+        scope.launch {
+            for (task in downloadQueue) {
+                val dedupKey = "${task.folderId}|${task.entry.relativePath}"
+                try {
+                    processDownloadTask(task)
+                } catch (e: Exception) {
+                    _lastError.value = e.message ?: "Erreur d'écriture fichier (${task.entry.relativePath})"
+                } finally {
+                    queuedKeys.remove(dedupKey)
+                }
+            }
+        }
+    }
+
+    private suspend fun processDownloadTask(task: DownloadTask) {
+        val folder = _folders.value.firstOrNull { it.id == task.folderId } ?: return
+        if (folder.paused) return
+        val rootDir = File(folder.localPath)
+        if (!rootDir.exists() && !rootDir.mkdirs()) {
+            _lastError.value = "Impossible de créer ${folder.localPath} (vérifiez l'accès au stockage)"
+            return
+        }
+
+        val entry = task.entry
+        val fileName = File(entry.relativePath).name
+
+        if (entry.blockHashes.isEmpty()) {
+            val written = FolderIndexer.writeAtomically(rootDir, entry.relativePath, ByteArray(0), entry.mtimeMs)
+            onFileSynced(task.peerId, folder, written, entry)
+            return
+        }
+
+        val out = outputs[task.peerId] ?: return
+        val totalBlocks = entry.blockHashes.size
+        val window = 4
+        var bIdx = 0
+
+        // Nettoyer un éventuel ancien .tmp incomplet
+        runCatching { FolderIndexer.tempFileFor(rootDir, entry.relativePath).delete() }
+
+        while (bIdx < totalBlocks) {
+            val currentOut = outputs[task.peerId] ?: return
+            val batchEnd = minOf(bIdx + window, totalBlocks)
+            val batchDeferreds = ArrayList<Pair<Int, CompletableDeferred<ByteArray>>>(batchEnd - bIdx)
+
+            for (i in bIdx until batchEnd) {
+                val waiterKey = "${task.folderId}|${entry.relativePath}|$i"
+                val deferred = CompletableDeferred<ByteArray>()
+                blockWaiters[waiterKey] = deferred
+                batchDeferreds.add(i to deferred)
+
+                val req = JSONObject().apply {
+                    put("folderId", task.folderId)
+                    put("relativePath", entry.relativePath)
+                    put("blockIndex", i)
+                }
+                val sent = runCatching { WireProtocol.writeFrame(currentOut, WireType.REQ_BLOCK, req) }.isSuccess
+                if (!sent) {
+                    batchDeferreds.forEach { (idx, _) -> blockWaiters.remove("${task.folderId}|${entry.relativePath}|$idx") }
+                    return
+                }
+            }
+
+            for ((idx, deferred) in batchDeferreds) {
+                val waiterKey = "${task.folderId}|${entry.relativePath}|$idx"
+                val blockBytes = withTimeoutOrNull(25_000L) { deferred.await() }
+                blockWaiters.remove(waiterKey)
+                if (blockBytes == null) {
+                    return
+                }
+                FolderIndexer.writeBlockToTemp(rootDir, entry.relativePath, idx, blockBytes)
+            }
+
+            bIdx = batchEnd
+            val prog = bIdx.toFloat() / totalBlocks.toFloat()
+            _folders.value = _folders.value.map {
+                if (it.id == task.folderId) it.copy(progress = prog, activeFile = fileName) else it
+            }
+        }
+
+        val finalFile = FolderIndexer.finalizeTempFile(rootDir, entry.relativePath, entry.size, entry.mtimeMs)
+        onFileSynced(task.peerId, folder, finalFile, entry)
+    }
+
+    private fun onFileSynced(peerId: String, folder: AndroidSyncFolder, writtenFile: File, entry: FileIndexEntry) {
+        runCatching {
+            MediaScannerConnection.scanFile(context, arrayOf(writtenFile.absolutePath), null, null)
+        }
+        val prev = localIndexes[folder.id] ?: emptyList()
+        val updatedEntries = (prev.filterNot { it.relativePath == entry.relativePath } + entry).sortedBy { it.relativePath }
+        localIndexes[folder.id] = updatedEntries
+        _folders.value = _folders.value.map {
+            if (it.id == folder.id) it.copy(
+                fileCount = updatedEntries.size,
+                totalBytes = updatedEntries.sumOf { e -> e.size },
+                progress = 1f,
+                activeFile = null
+            ) else it
+        }
+        val peerName = _peers.value.firstOrNull { it.id == peerId }?.name ?: peerId
+        val timeStr = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
+        _events.value = listOf(
+            AndroidTransferEvent(timeStr, writtenFile.name, folder.name, peerName, entry.size, true)
+        ) + _events.value.take(50)
+    }
+
     private fun handleRemoteIndex(peerId: String, json: JSONObject) {
         val folderId = json.getString("folderId")
         val folder = _folders.value.firstOrNull { it.id == folderId }
         if (folder == null) {
-            // Cache index so accepting the remote offer starts syncing immediately!
             pendingRemoteIndexes[folderId] = peerId to json
             return
         }
@@ -430,28 +553,16 @@ class P2PClientServer(
 
         val arr = json.optJSONArray("entries") ?: return
         val localMap = (localIndexes[folderId] ?: emptyList()).associateBy { it.relativePath }
-        val out = outputs[peerId] ?: return
 
         for (i in 0 until arr.length()) {
             val entry = FileIndexEntry.fromJson(arr.getJSONObject(i))
             if (entry.deleted) continue
-            if (localMap[entry.relativePath]?.sha256 == entry.sha256) continue
+            val local = localMap[entry.relativePath]
+            if (local != null && local.sha256 == entry.sha256) continue
 
-            val key = "$folderId|${entry.relativePath}"
-            expectedEntries[key] = entry
-            incomingBuffers[key] = ConcurrentHashMap()
-
-            if (entry.blockHashes.isEmpty()) {
-                FolderIndexer.writeAtomically(File(folder.localPath), entry.relativePath, ByteArray(0), entry.mtimeMs)
-            } else {
-                for (bIdx in entry.blockHashes.indices) {
-                    val req = JSONObject().apply {
-                        put("folderId", folderId)
-                        put("relativePath", entry.relativePath)
-                        put("blockIndex", bIdx)
-                    }
-                    runCatching { WireProtocol.writeFrame(out, WireType.REQ_BLOCK, req) }
-                }
+            val dedupKey = "$folderId|${entry.relativePath}"
+            if (queuedKeys.add(dedupKey)) {
+                downloadQueue.trySend(DownloadTask(peerId, folderId, entry))
             }
         }
     }
@@ -463,16 +574,18 @@ class P2PClientServer(
         val folder = _folders.value.firstOrNull { it.id == folderId && !it.paused } ?: return
         val out = outputs[peerId] ?: return
 
-        val bytes = FolderIndexer.readBlock(File(folder.localPath), relPath, bIdx) ?: return
-        val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-        val resp = JSONObject().apply {
-            put("folderId", folderId)
-            put("relativePath", relPath)
-            put("blockIndex", bIdx)
-            put("sha256", hash)
-            put("dataBase64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+        scope.launch {
+            val bytes = FolderIndexer.readBlock(File(folder.localPath), relPath, bIdx) ?: return@launch
+            val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            val resp = JSONObject().apply {
+                put("folderId", folderId)
+                put("relativePath", relPath)
+                put("blockIndex", bIdx)
+                put("sha256", hash)
+                put("dataBase64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+            }
+            runCatching { WireProtocol.writeFrame(out, WireType.BLOCK_DATA, resp) }
         }
-        runCatching { WireProtocol.writeFrame(out, WireType.BLOCK_DATA, resp) }
     }
 
     private fun handleBlockData(peerId: String, json: JSONObject) {
@@ -485,45 +598,8 @@ class P2PClientServer(
         val check = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
         if (check != sha) return
 
-        val key = "$folderId|$relPath"
-        val entry = expectedEntries[key] ?: return
-        val buf = incomingBuffers[key] ?: return
-        buf[bIdx] = data
-
-        val prog = buf.size.toFloat() / maxOf(1, entry.blockHashes.size).toFloat()
-        _folders.value = _folders.value.map {
-            if (it.id == folderId) it.copy(progress = prog, activeFile = File(relPath).name) else it
-        }
-
-        if (buf.size == entry.blockHashes.size) {
-            val totalSize = entry.blockHashes.indices.sumOf { buf[it]?.size ?: 0 }
-            val full = ByteArray(totalSize)
-            var pos = 0
-            for (i in entry.blockHashes.indices) {
-                val part = buf[i] ?: continue
-                System.arraycopy(part, 0, full, pos, part.size)
-                pos += part.size
-            }
-            val folder = _folders.value.firstOrNull { it.id == folderId } ?: return
-            FolderIndexer.writeAtomically(File(folder.localPath), relPath, full, entry.mtimeMs)
-            incomingBuffers.remove(key)
-            expectedEntries.remove(key)
-            val entries = FolderIndexer.scanFolder(File(folder.localPath))
-            localIndexes[folderId] = entries
-            _folders.value = _folders.value.map {
-                if (it.id == folderId) it.copy(
-                    fileCount = entries.size,
-                    totalBytes = entries.sumOf { e -> e.size },
-                    progress = 1f,
-                    activeFile = null
-                ) else it
-            }
-            val peerName = _peers.value.firstOrNull { it.id == peerId }?.name ?: peerId
-            val timeStr = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
-            _events.value = listOf(
-                AndroidTransferEvent(timeStr, File(relPath).name, folder.name, peerName, full.size.toLong(), true)
-            ) + _events.value.take(50)
-        }
+        val waiterKey = "$folderId|$relPath|$bIdx"
+        blockWaiters[waiterKey]?.complete(data)
     }
 
     private fun markPeerOnline(id: String, name: String, host: String, online: Boolean) {

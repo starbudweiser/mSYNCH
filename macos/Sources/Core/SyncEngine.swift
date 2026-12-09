@@ -230,7 +230,7 @@ final class SyncEngine: ObservableObject {
             }
         }
 
-        scanTimer = Timer.scheduledTimer(withTimeInterval: 15.0, repeats: true) { [weak self] _ in
+        scanTimer = Timer.scheduledTimer(withTimeInterval: 45.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.scanAllFolders()
             }
@@ -329,14 +329,15 @@ final class SyncEngine: ObservableObject {
     func scanFolder(id: String) {
         guard let idx = folders.firstIndex(where: { $0.id == id }) else { return }
         let folder = folders[idx]
-        if folder.paused { return }
+        if folder.paused || folder.state == .scanning { return }
         folders[idx].state = .scanning
 
         let path = folder.localPath
         let ignore = folder.ignorePatterns
+        let previous = localIndexes[id] ?? []
 
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let entries = FolderIndexer.scanFolder(at: path, ignoreRaw: ignore)
+            let entries = FolderIndexer.scanFolder(at: path, ignoreRaw: ignore, previous: previous)
             let totalBytes = entries.reduce(Int64(0)) { $0 + $1.size }
             Task { @MainActor in
                 guard let self, let i = self.folders.firstIndex(where: { $0.id == id }) else { return }

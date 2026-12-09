@@ -10,9 +10,10 @@ object FolderIndexer {
 
     private val defaultIgnored = setOf(".DS_Store", ".Trash", ".msynch-versions", "Thumbs.db")
 
-    fun scanFolder(rootDir: File): List<FileIndexEntry> {
+    fun scanFolder(rootDir: File, previous: List<FileIndexEntry> = emptyList()): List<FileIndexEntry> {
         if (!rootDir.exists() || !rootDir.isDirectory) return emptyList()
         val result = mutableListOf<FileIndexEntry>()
+        val prevMap = previous.associateBy { it.relativePath }
         val rootPath = rootDir.canonicalPath.trimEnd('/') + "/"
 
         fun walk(dir: File) {
@@ -27,17 +28,24 @@ object FolderIndexer {
                     val canon = child.canonicalPath
                     if (!canon.startsWith(rootPath)) continue
                     val rel = canon.removePrefix(rootPath)
-                    val (hash, blocks) = hashFile(child)
-                    result.add(
-                        FileIndexEntry(
-                            relativePath = rel,
-                            size = child.length(),
-                            mtimeMs = child.lastModified(),
-                            deleted = false,
-                            sha256 = hash,
-                            blockHashes = blocks
+                    val size = child.length()
+                    val mtime = child.lastModified()
+                    val cached = prevMap[rel]
+                    if (cached != null && cached.size == size && cached.mtimeMs == mtime && !cached.deleted) {
+                        result.add(cached)
+                    } else {
+                        val (hash, blocks) = hashFile(child)
+                        result.add(
+                            FileIndexEntry(
+                                relativePath = rel,
+                                size = size,
+                                mtimeMs = mtime,
+                                deleted = false,
+                                sha256 = hash,
+                                blockHashes = blocks
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
@@ -77,13 +85,48 @@ object FolderIndexer {
         return out
     }
 
-    fun writeAtomically(rootDir: File, relativePath: String, bytes: ByteArray, mtimeMs: Long) {
+    fun tempFileFor(rootDir: File, relativePath: String): File {
+        val target = File(rootDir, relativePath)
+        val parent = target.parentFile
+        if (parent != null && !parent.exists()) parent.mkdirs()
+        return File(parent, ".${target.name}.msynch.tmp")
+    }
+
+    fun writeBlockToTemp(rootDir: File, relativePath: String, blockIndex: Int, bytes: ByteArray) {
+        val tmp = tempFileFor(rootDir, relativePath)
+        val offset = blockIndex.toLong() * BLOCK_SIZE.toLong()
+        RandomAccessFile(tmp, "rw").use { raf ->
+            raf.seek(offset)
+            raf.write(bytes)
+        }
+    }
+
+    fun finalizeTempFile(rootDir: File, relativePath: String, expectedSize: Long, mtimeMs: Long): File {
+        val target = File(rootDir, relativePath)
+        val tmp = tempFileFor(rootDir, relativePath)
+        RandomAccessFile(tmp, "rw").use { raf ->
+            raf.setLength(expectedSize)
+        }
+        tmp.setLastModified(mtimeMs)
+        if (target.exists()) target.delete()
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+        return target
+    }
+
+    fun writeAtomically(rootDir: File, relativePath: String, bytes: ByteArray, mtimeMs: Long): File {
         val target = File(rootDir, relativePath)
         target.parentFile?.mkdirs()
         val tmp = File(target.parentFile, ".${target.name}.msynch.tmp")
         tmp.writeBytes(bytes)
         tmp.setLastModified(mtimeMs)
         if (target.exists()) target.delete()
-        tmp.renameTo(target)
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+        return target
     }
 }
