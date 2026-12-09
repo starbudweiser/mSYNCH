@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>mSYNCH — Maquette Android Portrait (Huion X50 · Flat Round)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font:13px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif;
+  background:#0b0b0d;color:#f5f5f7;
+  -webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums;
+}
+
+.page-top{padding:16px 28px 6px;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
+.page-top h1{font-size:19px;font-weight:700}
+.page-top h1 .brand-m{color:#7dd3e8}
+.page-top .sub{color:#98989f;font-size:13px}
+
+.controls{padding:8px 28px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.tabs{display:inline-flex;gap:6px;flex-wrap:wrap}
+.tabs button{
+  background:#232327;color:#f5f5f7;border:0;padding:7px 14px;border-radius:999px;
+  font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;
+}
+.tabs button.on{background:#84c2ff;color:#062847;font-weight:600}
+.seg{display:inline-flex;background:#232327;border-radius:999px;padding:3px;gap:2px}
+.seg button{
+  border:0;background:none;color:#98989f;font:inherit;font-size:12px;font-weight:500;
+  padding:4px 12px;border-radius:999px;cursor:pointer;
+}
+.seg button.on{background:#35353a;color:#f5f5f7;font-weight:600}
+
+.stage{padding:0 28px 40px;display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+
+/* ---------- Tokens Flat Round ---------- */
+.root[data-th="sombre"]{
+  --bg:#131316;
+  --bar:#1c1c1f;
+  --card:#232327;
+  --float:#2c2c31;
+  --ctl:#2c2c31;
+  --sel:#35353a;
+  --bd:0.5px solid rgba(255,255,255,.09);
+  --t0:#ffffff;
+  --t1:#f5f5f7;
+  --t2:#98989f;
+  --m:#7dd3e8;
+  --acc:#84c2ff;
+  --onacc:#062847;
+  --acctxt:#84c2ff;
+  --cyan-bg:#7dd3e8;--cyan-fg:#092c36;
+  --mint-bg:#8ee6ad;--mint-fg:#0e331c;
+  --lav-bg:#b8a9ff;--lav-fg:#20164d;
+  --peach-bg:#f9cf87;--peach-fg:#422804;
+  --lilac-bg:#e2a8f8;--lilac-fg:#381147;
+  --coral-bg:#f79d9d;--coral-fg:#4a1010;
+}
+.root[data-th="clair"]{
+  --bg:#ece3d0;
+  --bar:#f7f1e3;
+  --card:#f7f1e3;
+  --float:#efe7d3;
+  --ctl:#e1d6bd;
+  --sel:#dbcdae;
+  --bd:0.5px solid #d6c9ab;
+  --t0:#1c180e;
+  --t1:#2b2619;
+  --t2:#5c533d;
+  --m:#a8501c;
+  --acc:#e78a4e;
+  --onacc:#1c180e;
+  --acctxt:#a8501c;
+  --cyan-bg:#7dd3e8;--cyan-fg:#092c36;
+  --mint-bg:#8ee6ad;--mint-fg:#0e331c;
+  --lav-bg:#b8a9ff;--lav-fg:#20164d;
+  --peach-bg:#f9cf87;--peach-fg:#422804;
+  --lilac-bg:#e2a8f8;--lilac-fg:#381147;
+  --coral-bg:#f79d9d;--coral-fg:#4a1010;
+}
+
+/* ---------- Cadre Tablette Portrait Huion X50 (440 x 780 px) ---------- */
+.device-col{display:flex;flex-direction:column;gap:10px;align-items:center}
+.device-caption{font-size:12px;color:#98989f}
+
+.tablet-portrait{
+  width:440px;height:780px;border-radius:30px;padding:12px;
+  background:#09090b;border:2px solid #2c2c31;display:flex;
+}
+.screen{
+  flex:1;border-radius:20px;overflow:hidden;
+  background:var(--bg);color:var(--t1);
+  display:flex;flex-direction:column;
+}
+
+/* Barre système Android (Status Bar — zone protégée WindowInsets.statusBars) */
+.android-statusbar{
+  height:30px;padding:0 16px;
+  background:var(--bg);
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:11.5px;font-weight:600;color:var(--t2);
+  border-bottom:1px dashed rgba(132,194,255,.28);
+  flex:none;
+}
+.sys-icons{display:flex;align-items:center;gap:8px;font-size:11px}
+.inset-tag{
+  font-size:9.5px;font-weight:600;padding:1px 6px;border-radius:999px;
+  background:rgba(132,194,255,.16);color:#84c2ff;letter-spacing:.02em;
+}
+
+/* Barre supérieure de l'app (SOUS la barre système Android) */
+.app-topbar{
+  height:52px;padding:0 16px;
+  background:var(--bar);border-bottom:var(--bd);
+  display:flex;align-items:center;gap:10px;flex:none;
+}
+.brand{font-weight:700;font-size:16px;display:inline-flex;align-items:center;gap:0}
+.brand .m{color:var(--m)}
+.pill{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;
+}
+.pill.mint{background:var(--mint-bg);color:var(--mint-fg)}
+.pill.cyan{background:var(--cyan-bg);color:var(--cyan-fg)}
+.pill.lav{background:var(--lav-bg);color:var(--lav-fg)}
+.pill.peach{background:var(--peach-bg);color:var(--peach-fg)}
+.pill.neu{background:var(--ctl);color:var(--t2)}
+.dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+
+.btn{
+  height:32px;padding:0 13px;border:0;border-radius:10px;
+  background:var(--ctl);color:var(--t1);font:inherit;font-size:12px;font-weight:500;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;cursor:pointer;
+  white-space:nowrap;
+}
+.btn.pri{background:var(--acc);color:var(--onacc);font-weight:600}
+.btn.sm{height:28px;padding:0 11px;font-size:11.5px;border-radius:8px}
+
+/* Corps défilant en portrait */
+.content{
+  flex:1;padding:14px 14px 10px;
+  display:flex;flex-direction:column;gap:12px;overflow-y:auto;
+}
+
+.sec-row{display:flex;align-items:center;justify-content:space-between;padding:0 2px}
+.sec-title{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--t2)}
+
+/* Carte dossier proposé par le Mac (découverte automatique !) */
+.offer-card{
+  background:var(--card);border:var(--bd);border-radius:14px;padding:12px 13px;
+  display:flex;flex-direction:column;gap:9px;
+}
+.offer-top{display:flex;align-items:center;gap:10px}
+.ava{
+  width:38px;height:38px;border-radius:11px;flex:none;
+  display:grid;place-items:center;font-weight:700;font-size:13px;
+}
+.ava.cyan{background:var(--cyan-bg);color:var(--cyan-fg)}
+.ava.lav{background:var(--lav-bg);color:var(--lav-fg)}
+.ava.mint{background:var(--mint-bg);color:var(--mint-fg)}
+.ava.peach{background:var(--peach-bg);color:var(--peach-fg)}
+.ava.lilac{background:var(--lilac-bg);color:var(--lilac-fg)}
+
+.offer-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+/* Carte dossier synchronisé en portrait */
+.folder-card{
+  background:var(--card);border:var(--bd);border-radius:14px;padding:12px 13px;
+  display:flex;flex-direction:column;gap:8px;
+}
+.folder-card.active{background:var(--sel)}
+.f-top{display:flex;align-items:center;gap:10px}
+.f-info{flex:1;min-width:0}
+.f-name{font-size:13.5px;font-weight:600;color:var(--t0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f-path{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--t2)}
+.pbar{height:5px;border-radius:999px;background:var(--ctl);overflow:hidden}
+.pbar i{display:block;height:100%;background:var(--acc)}
+
+/* Barre de navigation basse (4 onglets symétriques) */
+.bottom-nav{
+  background:var(--bar);border-top:var(--bd);
+  padding:8px 10px 6px;
+  display:grid;grid-template-columns:repeat(4,1fr);gap:6px;flex:none;
+}
+.bnav-item{
+  padding:7px 4px;border-radius:11px;
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+  font-size:10.5px;font-weight:500;color:var(--t2);
+}
+.bnav-item.on{background:var(--sel);color:var(--t0);font-weight:600}
+.bnav-ico{font-size:14px;line-height:1}
+
+/* Barre de gestes Android (zone protégée WindowInsets.navigationBars) */
+.android-navbar{
+  height:18px;background:var(--bar);
+  display:grid;place-items:center;flex:none;
+}
+.android-navbar i{width:108px;height:4px;border-radius:999px;background:var(--t2);opacity:.45}
+
+/* Notes techniques à côté */
+.notes-card{
+  width:420px;background:#1c1c1f;border:1px solid #303035;border-radius:16px;padding:18px 20px;
+  display:flex;flex-direction:column;gap:12px;color:#f5f5f7;
+}
+.notes-card h2{font-size:15px;font-weight:700}
+.notes-card ul{padding-left:18px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:#d1d1d6}
+.notes-card code{
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;
+  background:#2c2c31;padding:1px 5px;border-radius:4px;color:#84c2ff;
+}
+</style>
+</head>
+<body>
+
+<div class="page-top">
+  <h1><span class="brand-m">m</span>SYNCH — Maquette Android Portrait (Huion X50)</h1>
+  <span class="sub">Respect strict de la barre système Android (WindowInsets) + affichage automatique des dossiers partagés par le Mac</span>
+</div>
+
+<div class="controls">
+  <span class="seg" id="themeSeg">
+    <button data-th="sombre" class="on">Sombre</button>
+    <button data-th="clair">Clair sable</button>
+  </span>
+</div>
+
+<div class="stage root" id="root" data-th="sombre">
+
+  <!-- ÉCRAN PORTRAIT PRINCIPAL : DOSSIERS -->
+  <div class="device-col">
+    <div class="device-caption">Vue Dossiers (Portrait · Huion X50)</div>
+    <div class="tablet-portrait">
+      <div class="screen">
+        <!-- Zone protégée barre système Android -->
+        <div class="android-statusbar">
+          <span>17:45</span>
+          <span class="inset-tag">Zone système Android (statusBarsPadding)</span>
+          <span class="sys-icons"><span>Wi-Fi</span><span>88%</span></span>
+        </div>
+
+        <!-- En-tête mSYNCH sous la barre système -->
+        <header class="app-topbar">
+          <div class="brand"><span class="m">m</span>SYNCH</div>
+          <span class="pill mint" style="margin-left:auto"><span class="dot"></span>Mac Studio · LAN</span>
+          <button class="btn pri sm">Scanner QR</button>
+        </header>
+
+        <!-- Contenu principal portrait -->
+        <div class="content">
+          <!-- 1. Dossiers partagés par le Mac (découverts automatiquement via HELLO) -->
+          <div class="sec-row">
+            <span class="sec-title">Partagés par Mac Studio (1 nouveau)</span>
+            <span class="pill lav">Auto-détecté</span>
+          </div>
+
+          <div class="offer-card">
+            <div class="offer-top">
+              <div class="ava lav">RF</div>
+              <div class="f-info">
+                <div class="f-name">Références &amp; Moodboards</div>
+                <div class="f-path">Envoi seul · 1 204 fichiers · 8,7 Go</div>
+              </div>
+            </div>
+            <div class="offer-actions">
+              <button class="btn pri sm">Accepter (auto)</button>
+              <button class="btn sm">Choisir dossier…</button>
+            </div>
+          </div>
+
+          <!-- 2. Dossiers déjà synchronisés sur la Huion X50 -->
+          <div class="sec-row" style="margin-top:4px">
+            <span class="sec-title">Mes dossiers synchronisés (2)</span>
+            <button class="btn sm">Synchroniser</button>
+          </div>
+
+          <div class="folder-card active">
+            <div class="f-top">
+              <div class="ava cyan">KR</div>
+              <div class="f-info">
+                <div class="f-name">Croquis &amp; Krita — Huion X50</div>
+                <div class="f-path">/Documents/mSYNCH/Croquis_Krita</div>
+              </div>
+              <span class="pill cyan">74 %</span>
+            </div>
+            <div class="pbar"><i style="width:74%"></i></div>
+            <div class="f-foot">
+              <span>planche_04_encrage.kra · 14,2 Mo/s</span>
+              <span>Bidirectionnel</span>
+            </div>
+          </div>
+
+          <div class="folder-card">
+            <div class="f-top">
+              <div class="ava mint">NT</div>
+              <div class="f-info">
+                <div class="f-name">Notes &amp; Scénarios</div>
+                <div class="f-path">/Documents/mSYNCH/Notes</div>
+              </div>
+              <span class="pill mint">✓ À jour</span>
+            </div>
+            <div class="f-foot">
+              <span>86 fichiers · 14 Mo</span>
+              <span>Bidirectionnel</span>
+            </div>
+          </div>
+
+          <!-- 3. Carte d'état compacte de la tablette -->
+          <div class="folder-card" style="margin-top:auto">
+            <div class="f-top">
+              <div class="ava lilac">X50</div>
+              <div class="f-info">
+                <div class="f-name">Huion X50 · Service actif</div>
+                <div class="f-path" style="color:var(--acctxt)">ID : MSYN-9X2A-4T1K-8P5M</div>
+              </div>
+              <span class="pill neu">Port 22840</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Barre de navigation basse (4 onglets symétriques) -->
+        <nav class="bottom-nav">
+          <div class="bnav-item on"><span class="bnav-ico">⇄</span><span>Dossiers</span></div>
+          <div class="bnav-item"><span class="bnav-ico">◎</span><span>Appareils</span></div>
+          <div class="bnav-item"><span class="bnav-ico">☰</span><span>Transferts</span></div>
+          <div class="bnav-item"><span class="bnav-ico">⚙</span><span>Réglages</span></div>
+        </nav>
+
+        <!-- Zone protégée barre de gestes Android -->
+        <div class="android-navbar"><i></i></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- NOTES TECHNIQUES DES CORRECTIONS PRÉVUES -->
+  <div class="notes-card">
+    <h2>Corrections prévues après validation</h2>
+    <ul>
+      <li><b>1. Visibilité automatique des dossiers du Mac :</b> le message <code>HELLO</code> envoie désormais la liste complète des dossiers partagés (<code>id</code>, <code>name</code>, <code>mode</code>, <code>fileCount</code>, <code>totalBytes</code>). Dès que la Huion X50 se connecte au Mac, tous les dossiers partagés apparaissent dans <b>« Partagés par Mac Studio »</b> : un tap sur <b>Accepter (auto)</b> lie le même <code>folderId</code> dans <code>/storage/emulated/0/Documents/mSYNCH/&lt;Nom&gt;</code> et lance la synchro immédiatement.</li>
+      <li><b>2. Synchronisation bidirectionnelle temps réel :</b> côté Mac, chaque ajout ou modification de dossier renvoie immédiatement un <code>HELLO</code> + <code>INDEX</code> aux appareils connectés. Côté Android, reconnexion automatique toutes les 5 s + découverte Bonjour/NSD active (<code>discoverServices</code>) pour retrouver le Mac même si son IP change.</li>
+      <li><b>3. Permission stockage Android 11+ :</b> vérification de <code>Environment.isExternalStorageManager()</code> avec bouton direct pour ouvrir l'autorisation si elle manque.</li>
+      <li><b>4. Mode portrait + barre système Android :</b> suppression de la barre latérale fixe au profit d'une barre de navigation basse à 4 onglets, et application de <code>Modifier.statusBarsPadding()</code> + <code>navigationBarsPadding()</code> pour ne jamais déborder sous la barre d'icônes Android.</li>
+    </ul>
+  </div>
+
+</div>
+
+<script>
+const root = document.getElementById('root');
+document.getElementById('themeSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-th]');
+  if (!b) return;
+  document.querySelectorAll('#themeSeg button').forEach(x => x.classList.remove('on'));
+  b.classList.add('on');
+  root.dataset.th = b.dataset.th;
+});
+</script>
+</body>
+</html>

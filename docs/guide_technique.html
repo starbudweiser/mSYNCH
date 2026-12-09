@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>mSYNCH — Guide technique</title>
+<style>
+  @page { size: A4; margin: 18mm; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font: 12.5px/1.55 -apple-system, "SF Pro Text", system-ui, sans-serif;
+    color: #2b2619; background: #ffffff; padding: 36px 42px; max-width: 794px;
+  }
+  header {
+    display: flex; align-items: center; gap: 16px;
+    padding-bottom: 18px; border-bottom: 2px solid #0d8a78; margin-bottom: 22px;
+  }
+  header img { width: 64px; height: 64px; }
+  header h1 { font-size: 24px; font-weight: 800; color: #1c180e; }
+  header h1 .m { color: #0d8a78; }
+  header p { font-size: 12px; color: #5c533d; margin-top: 3px; }
+  h2 {
+    font-size: 15px; font-weight: 700; color: #1c180e;
+    margin: 20px 0 8px; padding-bottom: 4px; border-bottom: 1px solid #d6c9ab;
+  }
+  p, li { margin-bottom: 6px; }
+  ul { padding-left: 20px; margin-bottom: 10px; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+    background: #f7f1e3; padding: 1.5px 5px; border-radius: 4px; color: #1c180e;
+  }
+  pre {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+    background: #f7f1e3; border: 1px solid #d6c9ab; border-radius: 8px;
+    padding: 10px 12px; margin: 8px 0 12px;
+  }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-size: 11.5px; }
+  th, td { text-align: left; padding: 7px 9px; border: 1px solid #d6c9ab; }
+  th { background: #f7f1e3; font-weight: 600; color: #1c180e; }
+  footer {
+    margin-top: 28px; padding-top: 12px; border-top: 1px solid #d6c9ab;
+    font-size: 11px; color: #5c533d; display: flex; justify-content: space-between;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <img src="../assets/AppIcon-1024.png" alt="mSYNCH">
+    <div>
+      <h1><span class="m">m</span>SYNCH — Guide technique</h1>
+      <p>Architecture SwiftUI macOS + Kotlin Android · Protocole mSYNCH-Wire v1</p>
+    </div>
+  </header>
+
+  <h2>1. Structure du projet</h2>
+  <ul>
+    <li><code>macos/</code> : Swift Package Manager (Swift 5.9+, macOS 14+ arm64), interface SwiftUI Flat Round, transport <code>Network.framework</code>, tests <code>XCTest</code>.</li>
+    <li><code>android/</code> : Kotlin 2.0 + Jetpack Compose (AGP 8.7.3, Gradle 8.9, minSdk 26, targetSdk 35), service <code>ForegroundService</code>, scanner QR ZXing.</li>
+    <li><code>assets/</code> : <code>AppIcon-1024.png</code> (motif blanc sur fond cyan-bleu plat), <code>AppIcon.icns</code>, <code>FolderIcon.png</code> (bleu nuit Socle).</li>
+  </ul>
+
+  <h2>2. Protocole binaire mSYNCH-Wire v1</h2>
+  <p>Cadrage Big-Endian symétrique entre macOS (<code>WireProtocol.swift</code>) et Android (<code>WireProtocol.kt</code>) sur TCP (port <code>22840</code>) :</p>
+  <pre>[ 4 octets : longueur N (Big-Endian) ] [ 1 octet : type ] [ N - 1 octets : JSON UTF-8 ]</pre>
+
+  <table>
+    <thead>
+      <tr><th>Code</th><th>Message</th><th>Charge utile</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>0x01</code></td><td><code>HELLO</code></td><td><code>protocolVersion</code>, <code>deviceId</code>, <code>deviceName</code>, <code>platform</code>, <code>fingerprint</code>, <code>sharedFolderIds</code></td></tr>
+      <tr><td><code>0x02</code></td><td><code>INDEX</code></td><td><code>folderId</code>, liste <code>entries</code> (<code>relativePath</code>, <code>size</code>, <code>mtimeMs</code>, <code>sha256</code>, <code>blockHashes</code>)</td></tr>
+      <tr><td><code>0x03</code></td><td><code>REQ_BLOCK</code></td><td><code>folderId</code>, <code>relativePath</code>, <code>blockIndex</code></td></tr>
+      <tr><td><code>0x04</code></td><td><code>BLOCK_DATA</code></td><td><code>folderId</code>, <code>relativePath</code>, <code>blockIndex</code>, <code>sha256</code>, <code>dataBase64</code></td></tr>
+      <tr><td><code>0x05</code> / <code>0x06</code></td><td><code>PING</code> / <code>PONG</code></td><td>Maintien de session</td></tr>
+    </tbody>
+  </table>
+
+  <h2>3. Indexation, écriture atomique et stockage</h2>
+  <ul>
+    <li>Découpage uniforme en blocs de <strong>128 Ko</strong> (131 072 octets) avec empreinte SHA-256 par bloc et par fichier.</li>
+    <li>Écriture dans <code>.&lt;nom&gt;.msynch.tmp</code>, restauration de <code>mtimeMs</code> puis renommage atomique.</li>
+    <li>Isolation des données : <code>~/Library/Application Support/mSYNCH/</code> en production, <code>~/Library/Application Support/mSYNCH.dev/</code> en build <code>.dev</code>.</li>
+  </ul>
+
+  <h2>4. Commandes de build et validation</h2>
+  <pre># Tests unitaires macOS (protocole, indexeur, exclusions, QR, 4 langues)
+cd macos &amp;&amp; swift test
+
+# Build .dev isolé + signature Developer ID
+DEV=1 ./build_app.sh
+
+# Build et installation locale macOS
+/Volumes/OWC\ 6To/TAF/DEV/_TOOLS/build_all.sh mSYNCH
+
+# Compilation de l'APK Android Huion X50
+./scripts/build_android_apk.sh   # -> dist/mSYNCH-HuionX50.apk
+
+# Notarisation macOS (uniquement sur accord explicite)
+./release.sh</pre>
+
+  <footer>
+    <span>Starbudweiser &amp; Gemini (Google) · Licence MIT © 2026</span>
+    <span>DESKTOP MAC TOOLKIT · mSYNCH v1.0.0</span>
+  </footer>
+</body>
+</html>

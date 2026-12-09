@@ -1,0 +1,662 @@
+import AppKit
+import CryptoKit
+import Foundation
+
+@MainActor
+final class SyncEngine: ObservableObject {
+    @Published var settings: AppSettings
+    @Published var folders: [SyncFolder]
+    @Published var peers: [PeerDevice]
+    @Published var discoveredPeers: [DiscoveredPeer] = []
+    @Published var conflicts: [ConflictItem]
+    @Published var events: [TransferEvent]
+
+    @Published var selectedNav: NavSection = .folders
+    @Published var selectedFolderId: String? = nil
+    @Published var folderFilter: FolderFilter = .all
+    @Published var searchQuery: String = ""
+
+    @Published var downloadRate: Double = 0
+    @Published var uploadRate: Double = 0
+    @Published var isAllPaused: Bool = false
+
+    let store: Store
+    let identity: DeviceIdentity
+    private var transport: P2PTransport?
+    private var localIndexes: [String: [FileIndexEntry]] = [:]
+    private var incomingBuffers: [String: [Int: Data]] = [:] // key: folderId|path
+    private var expectedEntries: [String: FileIndexEntry] = [:]
+
+    private var rateTimer: Timer?
+    private var scanTimer: Timer?
+    private var bytesInWindow: Int64 = 0
+    private var bytesOutWindow: Int64 = 0
+    private let isDemoMode: Bool
+
+    init(demoMode: Bool = CommandLine.arguments.contains("--demo")) {
+        self.isDemoMode = demoMode
+        self.store = Store()
+        self.identity = DeviceIdentity(storageURL: store.identityURL)
+
+        let loaded = store.load()
+        self.settings = loaded.settings
+        self.folders = loaded.folders
+        self.peers = loaded.peers
+        self.conflicts = loaded.conflicts
+        self.events = loaded.events
+
+        L10n.currentLanguage = settings.language
+
+        if demoMode {
+            populateDemoData()
+        } else {
+            selectedFolderId = folders.first?.id
+            setupTransport()
+            startTimers()
+            scanAllFolders()
+        }
+    }
+
+    private func populateDemoData() {
+        peers = [
+            PeerDevice(
+                id: "MSYN-9X2A-4T1K-8P5M",
+                name: "Huion X50",
+                platform: "Android",
+                fingerprint: "a4f8c92e1b30",
+                staticHost: "192.168.1.42",
+                port: 22840,
+                isOnline: true,
+                currentHost: "Android · Wi-Fi LAN",
+                syncProgress: 0.74,
+                lastSeen: Date()
+            ),
+            PeerDevice(
+                id: "MSYN-2B7C-6M1D-5R9K",
+                name: "MacBook Pro",
+                platform: "macOS",
+                fingerprint: "c81e4b90a12d",
+                staticHost: "192.168.1.18",
+                port: 22840,
+                isOnline: true,
+                currentHost: "macOS · Réseau local",
+                syncProgress: 1.0,
+                lastSeen: Date()
+            ),
+            PeerDevice(
+                id: "MSYN-7P3N-8W4Q-1L6V",
+                name: "NAS Synology",
+                platform: "NAS",
+                fingerprint: "e52d7f109b44",
+                staticHost: "192.168.1.10",
+                port: 22840,
+                isOnline: false,
+                currentHost: "Synchro il y a 18 min",
+                syncProgress: 1.0,
+                lastSeen: Date().addingTimeInterval(-1080)
+            )
+        ]
+
+        folders = [
+            SyncFolder(
+                id: "f-krita",
+                name: "Croquis & Krita — Huion X50",
+                localPath: "/Users/stephan/Dessins/Huion_X50",
+                mode: .bidirectional,
+                peerIds: ["MSYN-9X2A-4T1K-8P5M"],
+                ignorePatterns: IgnoreRules.defaultPatterns,
+                keepVersions: true,
+                paused: false,
+                state: .syncing,
+                fileCount: 148,
+                totalBytes: 2_576_980_377,
+                progress: 0.74,
+                activeFileName: "planche_04_encrage.kra",
+                lastVerified: Date()
+            ),
+            SyncFolder(
+                id: "f-ref",
+                name: "Références & Moodboards",
+                localPath: "/Volumes/OWC 6To/RESSOURCES/References",
+                mode: .sendOnly,
+                peerIds: ["MSYN-9X2A-4T1K-8P5M", "MSYN-2B7C-6M1D-5R9K"],
+                ignorePatterns: IgnoreRules.defaultPatterns,
+                keepVersions: true,
+                paused: false,
+                state: .upToDate,
+                fileCount: 1204,
+                totalBytes: 9_341_553_868,
+                progress: 1.0,
+                activeFileName: nil,
+                lastVerified: Date().addingTimeInterval(-120)
+            ),
+            SyncFolder(
+                id: "f-notes",
+                name: "Notes & Scénarios",
+                localPath: "/Users/stephan/Documents/Projets_Notes",
+                mode: .bidirectional,
+                peerIds: ["MSYN-9X2A-4T1K-8P5M", "MSYN-2B7C-6M1D-5R9K", "MSYN-7P3N-8W4Q-1L6V"],
+                ignorePatterns: IgnoreRules.defaultPatterns,
+                keepVersions: true,
+                paused: false,
+                state: .upToDate,
+                fileCount: 86,
+                totalBytes: 14_680_064,
+                progress: 1.0,
+                activeFileName: nil,
+                lastVerified: Date().addingTimeInterval(-360)
+            ),
+            SyncFolder(
+                id: "f-exports",
+                name: "Exports PNG & PDF Tablette",
+                localPath: "/Users/stephan/Exports/Tablette_X50",
+                mode: .receiveOnly,
+                peerIds: ["MSYN-9X2A-4T1K-8P5M"],
+                ignorePatterns: IgnoreRules.defaultPatterns,
+                keepVersions: true,
+                paused: true,
+                state: .paused,
+                fileCount: 312,
+                totalBytes: 1_181_116_006,
+                progress: 1.0,
+                activeFileName: nil,
+                lastVerified: Date().addingTimeInterval(-900)
+            )
+        ]
+
+        events = [
+            TransferEvent(
+                id: "ev-1",
+                timestamp: Date(),
+                folderName: "Croquis & Krita",
+                fileName: "planche_03_couleur.psd",
+                peerName: "Huion X50",
+                bytes: 50_960_793,
+                isInbound: true
+            ),
+            TransferEvent(
+                id: "ev-2",
+                timestamp: Date().addingTimeInterval(-145),
+                folderName: "Références & Moodboards",
+                fileName: "palette_desert_v2.png",
+                peerName: "Huion X50",
+                bytes: 6_710_886,
+                isInbound: false
+            )
+        ]
+
+        downloadRate = 14.2 * 1024 * 1024
+        uploadRate = 3.8 * 1024 * 1024
+        selectedFolderId = folders.first?.id
+    }
+
+    private func setupTransport() {
+        let t = P2PTransport(
+            identity: identity,
+            deviceName: settings.deviceName,
+            port: settings.port,
+            sharedFoldersProvider: { [weak self] in
+                guard let self else { return [] }
+                return self.folders.map { f in
+                    WireSharedFolder(
+                        id: f.id,
+                        name: f.name,
+                        mode: f.mode.rawValue,
+                        fileCount: f.fileCount,
+                        totalBytes: f.totalBytes
+                    )
+                }
+            }
+        )
+        t.delegate = self
+        t.start(enableBonjour: settings.enableBonjour)
+        self.transport = t
+
+        for peer in peers {
+            if let host = peer.staticHost, !host.isEmpty {
+                t.connect(host: host, port: peer.port)
+            }
+        }
+    }
+
+    private func startTimers() {
+        rateTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.downloadRate = Double(self.bytesInWindow)
+                self.uploadRate = Double(self.bytesOutWindow)
+                self.bytesInWindow = 0
+                self.bytesOutWindow = 0
+            }
+        }
+
+        scanTimer = Timer.scheduledTimer(withTimeInterval: 15.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.scanAllFolders()
+            }
+        }
+    }
+
+    func persist() {
+        guard !isDemoMode else { return }
+        L10n.currentLanguage = settings.language
+        store.save(PersistedState(
+            settings: settings,
+            folders: folders,
+            peers: peers,
+            conflicts: conflicts,
+            events: Array(events.prefix(200))
+        ))
+    }
+
+    func applySettings(_ newSettings: AppSettings) {
+        let networkChanged = newSettings.port != settings.port ||
+            newSettings.enableBonjour != settings.enableBonjour ||
+            newSettings.deviceName != settings.deviceName
+        settings = newSettings
+        L10n.currentLanguage = settings.language
+        applyAppearance()
+        persist()
+        if networkChanged && !isDemoMode {
+            setupTransport()
+        }
+    }
+
+    func applyAppearance() {
+        switch settings.appearance {
+        case .dark:
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+        case .light:
+            NSApp.appearance = NSAppearance(named: .aqua)
+        case .auto:
+            NSApp.appearance = nil
+        }
+    }
+
+    // MARK: - Folders
+
+    func addFolder(_ folder: SyncFolder) {
+        folders.append(folder)
+        selectedFolderId = folder.id
+        persist()
+        transport?.broadcastHello()
+        scanFolder(id: folder.id)
+    }
+
+    func updateFolder(_ folder: SyncFolder) {
+        guard let idx = folders.firstIndex(where: { $0.id == folder.id }) else { return }
+        folders[idx] = folder
+        persist()
+        transport?.broadcastHello()
+        scanFolder(id: folder.id)
+    }
+
+    func removeFolder(id: String) {
+        folders.removeAll { $0.id == id }
+        localIndexes.removeValue(forKey: id)
+        if selectedFolderId == id { selectedFolderId = folders.first?.id }
+        persist()
+        transport?.broadcastHello()
+    }
+
+    func togglePauseFolder(id: String) {
+        guard let idx = folders.firstIndex(where: { $0.id == id }) else { return }
+        folders[idx].paused.toggle()
+        folders[idx].state = folders[idx].paused ? .paused : .upToDate
+        persist()
+        if !folders[idx].paused {
+            scanFolder(id: id)
+        }
+    }
+
+    func togglePauseAll() {
+        isAllPaused.toggle()
+        for i in folders.indices {
+            folders[i].paused = isAllPaused
+            folders[i].state = isAllPaused ? .paused : .upToDate
+        }
+        persist()
+        if !isAllPaused { scanAllFolders() }
+    }
+
+    func scanAllFolders() {
+        guard !isDemoMode else { return }
+        for f in folders where !f.paused {
+            scanFolder(id: f.id)
+        }
+    }
+
+    func scanFolder(id: String) {
+        guard let idx = folders.firstIndex(where: { $0.id == id }) else { return }
+        let folder = folders[idx]
+        if folder.paused { return }
+        folders[idx].state = .scanning
+
+        let path = folder.localPath
+        let ignore = folder.ignorePatterns
+
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let entries = FolderIndexer.scanFolder(at: path, ignoreRaw: ignore)
+            let totalBytes = entries.reduce(Int64(0)) { $0 + $1.size }
+            Task { @MainActor in
+                guard let self, let i = self.folders.firstIndex(where: { $0.id == id }) else { return }
+                self.localIndexes[id] = entries
+                self.folders[i].fileCount = entries.count
+                self.folders[i].totalBytes = totalBytes
+                self.folders[i].lastVerified = Date()
+                if self.folders[i].state == .scanning {
+                    self.folders[i].state = .upToDate
+                    self.folders[i].progress = 1.0
+                }
+                self.transport?.broadcastHello()
+                self.broadcastIndex(folderId: id, entries: entries)
+            }
+        }
+    }
+
+    private func broadcastIndex(folderId: String, entries: [FileIndexEntry]) {
+        guard let folder = folders.first(where: { $0.id == folderId }),
+              folder.mode != .receiveOnly else { return }
+        let msg = WireIndex(folderId: folderId, entries: entries)
+        let targetPeerIds: [String]
+        if folder.peerIds.isEmpty {
+            targetPeerIds = peers.filter(\.isOnline).map(\.id)
+        } else {
+            targetPeerIds = folder.peerIds.filter { pid in
+                peers.first(where: { $0.id == pid && $0.isOnline }) != nil
+            }
+        }
+        for peerId in targetPeerIds {
+            transport?.send(to: peerId, type: .index, payload: msg)
+        }
+    }
+
+    // MARK: - Peers
+
+    func pairDevice(id: String, name: String, fingerprint: String, host: String?, port: Int, platform: String = "Android") {
+        let cleanId = id.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !cleanId.isEmpty else { return }
+        if let idx = peers.firstIndex(where: { $0.id == cleanId }) {
+            peers[idx].name = name.isEmpty ? cleanId : name
+            peers[idx].staticHost = host
+            peers[idx].port = port
+        } else {
+            let peer = PeerDevice(
+                id: cleanId,
+                name: name.isEmpty ? cleanId : name,
+                platform: platform,
+                fingerprint: fingerprint,
+                staticHost: host,
+                port: port
+            )
+            peers.append(peer)
+        }
+        persist()
+        if let h = host, !h.isEmpty {
+            transport?.connect(host: h, port: port)
+        }
+    }
+
+    func removePeer(id: String) {
+        peers.removeAll { $0.id == id }
+        for i in folders.indices {
+            folders[i].peerIds.removeAll { $0 == id }
+        }
+        persist()
+    }
+
+    // MARK: - Conflicts
+
+    func resolveConflict(_ item: ConflictItem, keep: String) {
+        let fm = FileManager.default
+        if keep == "local" {
+            try? fm.removeItem(atPath: item.remotePath)
+        } else if keep == "remote" {
+            if fm.fileExists(atPath: item.remotePath) {
+                try? fm.removeItem(atPath: item.localPath)
+                try? fm.moveItem(atPath: item.remotePath, toPath: item.localPath)
+            }
+        }
+        // "both" keeps both files untouched
+        conflicts.removeAll { $0.id == item.id }
+        persist()
+    }
+
+    // MARK: - Computed stats
+
+    var onlinePeersCount: Int { peers.filter(\.isOnline).count }
+    var totalFilesCount: Int { folders.reduce(0) { $0 + $1.fileCount } }
+    var totalBytesCount: Int64 { folders.reduce(0) { $0 + $1.totalBytes } }
+    var upToDateFoldersCount: Int { folders.filter { !$0.paused && $0.state == .upToDate }.count }
+    var syncingFoldersCount: Int { folders.filter { !$0.paused && ($0.state == .syncing || $0.state == .scanning) }.count }
+    var pausedFoldersCount: Int { folders.filter(\.paused).count }
+
+    var filteredFolders: [SyncFolder] {
+        folders.filter { f in
+            let matchesFilter: Bool
+            switch folderFilter {
+            case .all: matchesFilter = true
+            case .syncing: matchesFilter = !f.paused && (f.state == .syncing || f.state == .scanning)
+            case .upToDate: matchesFilter = !f.paused && f.state == .upToDate
+            case .paused: matchesFilter = f.paused
+            }
+            if !matchesFilter { return false }
+            let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            if q.isEmpty { return true }
+            let peerNames = f.peerIds.compactMap { pid in peers.first(where: { $0.id == pid })?.name }.joined(separator: " ")
+            return f.name.localizedCaseInsensitiveContains(q)
+                || f.localPath.localizedCaseInsensitiveContains(q)
+                || peerNames.localizedCaseInsensitiveContains(q)
+        }
+    }
+
+    func peerNamesSummary(for folder: SyncFolder) -> String {
+        let names = folder.peerIds.compactMap { pid in peers.first(where: { $0.id == pid })?.name }
+        return names.isEmpty ? "—" : names.joined(separator: ", ")
+    }
+}
+
+extension SyncEngine: P2PTransportDelegate {
+    nonisolated func transportDidDiscoverPeers(_ peers: [DiscoveredPeer]) {
+        Task { @MainActor in
+            self.discoveredPeers = peers
+        }
+    }
+
+    nonisolated func transportDidConnectPeer(deviceId: String, hello: WireHello, host: String) {
+        Task { @MainActor in
+            if let idx = self.peers.firstIndex(where: { $0.id == deviceId }) {
+                self.peers[idx].isOnline = true
+                self.peers[idx].currentHost = "\(hello.platform) · LAN"
+                self.peers[idx].lastSeen = Date()
+            } else {
+                self.peers.append(PeerDevice(
+                    id: deviceId,
+                    name: hello.deviceName,
+                    platform: hello.platform,
+                    fingerprint: hello.fingerprint,
+                    staticHost: nil,
+                    port: self.settings.port,
+                    isOnline: true,
+                    currentHost: "\(hello.platform) · LAN",
+                    lastSeen: Date()
+                ))
+            }
+            // Push our folder list & indexes to newly connected peer
+            self.transport?.broadcastHello()
+            for f in self.folders where !f.paused {
+                if let entries = self.localIndexes[f.id] {
+                    self.broadcastIndex(folderId: f.id, entries: entries)
+                } else {
+                    self.scanFolder(id: f.id)
+                }
+            }
+        }
+    }
+
+    nonisolated func transportDidDisconnectPeer(deviceId: String) {
+        Task { @MainActor in
+            if let idx = self.peers.firstIndex(where: { $0.id == deviceId }) {
+                self.peers[idx].isOnline = false
+                self.peers[idx].lastSeen = Date()
+            }
+        }
+    }
+
+    nonisolated func transportDidReceiveIndex(from deviceId: String, index: WireIndex) {
+        Task { @MainActor in
+            guard let fIdx = self.folders.firstIndex(where: { $0.id == index.folderId }),
+                  !self.folders[fIdx].paused,
+                  self.folders[fIdx].mode != .sendOnly else {
+                return
+            }
+            let localMap = Dictionary(uniqueKeysWithValues: (self.localIndexes[index.folderId] ?? []).map { ($0.relativePath, $0) })
+
+            for remoteEntry in index.entries where !remoteEntry.deleted {
+                if let local = localMap[remoteEntry.relativePath], local.sha256 == remoteEntry.sha256 {
+                    continue
+                }
+                let key = "\(index.folderId)|\(remoteEntry.relativePath)"
+                self.expectedEntries[key] = remoteEntry
+                self.incomingBuffers[key] = [:]
+                self.folders[fIdx].state = .syncing
+                self.folders[fIdx].activeFileName = URL(fileURLWithPath: remoteEntry.relativePath).lastPathComponent
+
+                if remoteEntry.blockHashes.isEmpty {
+                    // Empty file
+                    try? FolderIndexer.writeFileAtomically(
+                        at: self.folders[fIdx].localPath,
+                        relativePath: remoteEntry.relativePath,
+                        data: Data(),
+                        mtimeMs: remoteEntry.mtimeMs,
+                        keepVersions: self.folders[fIdx].keepVersions
+                    )
+                } else {
+                    for bIdx in 0..<remoteEntry.blockHashes.count {
+                        let req = WireReqBlock(folderId: index.folderId, relativePath: remoteEntry.relativePath, blockIndex: bIdx)
+                        self.transport?.send(to: deviceId, type: .reqBlock, payload: req)
+                    }
+                }
+            }
+        }
+    }
+
+    nonisolated func transportDidReceiveBlockRequest(from deviceId: String, req: WireReqBlock) {
+        Task { @MainActor [weak self] in
+            guard let self,
+                  let folder = self.folders.first(where: { $0.id == req.folderId }),
+                  !folder.paused,
+                  folder.mode != .receiveOnly else {
+                return
+            }
+            let rootPath = folder.localPath
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let blockData = FolderIndexer.readBlock(at: rootPath, relativePath: req.relativePath, blockIndex: req.blockIndex) else {
+                    return
+                }
+                let hash = SHA256.hash(data: blockData).map { String(format: "%02x", $0) }.joined()
+                let msg = WireBlockData(
+                    folderId: req.folderId,
+                    relativePath: req.relativePath,
+                    blockIndex: req.blockIndex,
+                    sha256: hash,
+                    dataBase64: blockData.base64EncodedString()
+                )
+                Task { @MainActor in
+                    self?.transport?.send(to: deviceId, type: .blockData, payload: msg)
+                }
+            }
+        }
+    }
+
+    nonisolated func transportDidReceiveBlockData(from deviceId: String, block: WireBlockData) {
+        Task { @MainActor in
+            let key = "\(block.folderId)|\(block.relativePath)"
+            guard let entry = self.expectedEntries[key],
+                  let fIdx = self.folders.firstIndex(where: { $0.id == block.folderId }),
+                  let rawData = Data(base64Encoded: block.dataBase64) else {
+                return
+            }
+            let check = SHA256.hash(data: rawData).map { String(format: "%02x", $0) }.joined()
+            guard check == block.sha256 else { return }
+
+            var buf = self.incomingBuffers[key] ?? [:]
+            buf[block.blockIndex] = rawData
+            self.incomingBuffers[key] = buf
+
+            let totalBlocks = max(1, entry.blockHashes.count)
+            self.folders[fIdx].progress = Double(buf.count) / Double(totalBlocks)
+
+            if buf.count == entry.blockHashes.count {
+                var full = Data()
+                for i in 0..<entry.blockHashes.count {
+                    if let part = buf[i] { full.append(part) }
+                }
+                let folder = self.folders[fIdx]
+                let peerName = self.peers.first(where: { $0.id == deviceId })?.name ?? deviceId
+                let targetPath = URL(fileURLWithPath: folder.localPath).appendingPathComponent(block.relativePath).path
+
+                // Conflict check if local file exists and differs
+                if FileManager.default.fileExists(atPath: targetPath),
+                   let localEntry = (self.localIndexes[folder.id] ?? []).first(where: { $0.relativePath == block.relativePath }),
+                   localEntry.sha256 != entry.sha256,
+                   abs(localEntry.mtimeMs - entry.mtimeMs) < 60_000 {
+                    let conflictRel = FolderIndexer.conflictFilePath(relativePath: block.relativePath, remoteDeviceName: peerName)
+                    try? FolderIndexer.writeFileAtomically(
+                        at: folder.localPath,
+                        relativePath: conflictRel,
+                        data: full,
+                        mtimeMs: entry.mtimeMs,
+                        keepVersions: false
+                    )
+                    let conflictFull = URL(fileURLWithPath: folder.localPath).appendingPathComponent(conflictRel).path
+                    self.conflicts.insert(ConflictItem(
+                        id: UUID().uuidString,
+                        folderId: folder.id,
+                        folderName: folder.name,
+                        relativePath: block.relativePath,
+                        localPath: targetPath,
+                        remotePath: conflictFull,
+                        localSize: localEntry.size,
+                        remoteSize: entry.size,
+                        localDate: Date(timeIntervalSince1970: TimeInterval(localEntry.mtimeMs) / 1000.0),
+                        remoteDate: Date(timeIntervalSince1970: TimeInterval(entry.mtimeMs) / 1000.0),
+                        remoteDeviceName: peerName
+                    ), at: 0)
+                } else {
+                    try? FolderIndexer.writeFileAtomically(
+                        at: folder.localPath,
+                        relativePath: block.relativePath,
+                        data: full,
+                        mtimeMs: entry.mtimeMs,
+                        keepVersions: folder.keepVersions
+                    )
+                }
+
+                self.incomingBuffers.removeValue(forKey: key)
+                self.expectedEntries.removeValue(forKey: key)
+                self.folders[fIdx].state = .upToDate
+                self.folders[fIdx].progress = 1.0
+                self.folders[fIdx].activeFileName = nil
+
+                self.events.insert(TransferEvent(
+                    id: UUID().uuidString,
+                    timestamp: Date(),
+                    folderName: folder.name,
+                    fileName: URL(fileURLWithPath: block.relativePath).lastPathComponent,
+                    peerName: peerName,
+                    bytes: Int64(full.count),
+                    isInbound: true
+                ), at: 0)
+                self.persist()
+            }
+        }
+    }
+
+    nonisolated func transportDidRecordBytes(inbound: Int64, outbound: Int64) {
+        Task { @MainActor in
+            self.bytesInWindow += inbound
+            self.bytesOutWindow += outbound
+        }
+    }
+}

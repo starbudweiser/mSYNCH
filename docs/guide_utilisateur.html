@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>mSYNCH — Guide utilisateur</title>
+<style>
+  @page { size: A4; margin: 18mm; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font: 12.5px/1.55 -apple-system, "SF Pro Text", system-ui, sans-serif;
+    color: #2b2619; background: #ffffff; padding: 36px 42px; max-width: 794px;
+  }
+  header {
+    display: flex; align-items: center; gap: 16px;
+    padding-bottom: 18px; border-bottom: 2px solid #e78a4e; margin-bottom: 22px;
+  }
+  header img { width: 64px; height: 64px; }
+  header h1 { font-size: 24px; font-weight: 800; color: #1c180e; }
+  header h1 .m { color: #0d8a78; }
+  header p { font-size: 12px; color: #5c533d; margin-top: 3px; }
+  h2 {
+    font-size: 15px; font-weight: 700; color: #1c180e;
+    margin: 20px 0 8px; padding-bottom: 4px; border-bottom: 1px solid #d6c9ab;
+  }
+  h3 { font-size: 13px; font-weight: 600; color: #a8501c; margin: 12px 0 4px; }
+  p, li { margin-bottom: 6px; }
+  ol, ul { padding-left: 20px; margin-bottom: 10px; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+    background: #f7f1e3; padding: 1.5px 5px; border-radius: 4px; color: #1c180e;
+  }
+  pre {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+    background: #f7f1e3; border: 1px solid #d6c9ab; border-radius: 8px;
+    padding: 10px 12px; margin: 8px 0 12px; overflow-x: auto;
+  }
+  .card {
+    background: #f7f1e3; border: 1px solid #d6c9ab; border-radius: 10px;
+    padding: 12px 14px; margin: 10px 0 14px;
+  }
+  .shot {
+    width: 100%; border-radius: 10px; border: 1px solid #d6c9ab; margin: 10px 0 14px;
+  }
+  footer {
+    margin-top: 28px; padding-top: 12px; border-top: 1px solid #d6c9ab;
+    font-size: 11px; color: #5c533d; display: flex; justify-content: space-between;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <img src="../assets/AppIcon-1024.png" alt="mSYNCH">
+    <div>
+      <h1><span class="m">m</span>SYNCH — Guide utilisateur</h1>
+      <p>Version 1.0.0 · macOS 14+ &amp; Android 8+ (tablette Huion X50) · DESKTOP MAC TOOLKIT</p>
+    </div>
+  </header>
+
+  <h2>1. Présentation</h2>
+  <p>mSYNCH synchronise vos dossiers directement entre votre Mac et votre tablette Android Huion X50 sur votre réseau Wi-Fi local ou via Tailscale. Vos fichiers ne transitent par aucun serveur cloud.</p>
+  <p>Chaque fichier est découpé en blocs de 128 Ko vérifiés par empreinte SHA-256 avant écriture atomique sur disque.</p>
+
+  <img class="shot" src="../maquettes/capture_macos_dark.png" alt="Interface macOS mSYNCH">
+
+  <h2>2. Premier démarrage sur macOS</h2>
+  <ol>
+    <li>Ouvrez <code>mSYNCH.app</code> depuis <code>~/Applications/Applications Personnelles</code>.</li>
+    <li>Autorisez l'accès au réseau local lorsque macOS le demande (découverte Bonjour <code>_msynch._tcp</code> et liaison avec la tablette).</li>
+    <li>L'icône mSYNCH apparaît en couleur dans la barre de menus : clic gauche pour ouvrir ou masquer la fenêtre, clic droit pour le menu rapide.</li>
+  </ol>
+
+  <h2>3. Installer l'APK sur la tablette Huion X50</h2>
+  <h3>Installation directe sur la tablette</h3>
+  <ol>
+    <li>Copiez <code>dist/mSYNCH-HuionX50.apk</code> sur la tablette (câble USB, carte SD ou transfert local).</li>
+    <li>Ouvrez le gestionnaire de fichiers de la Huion X50 et touchez <code>mSYNCH-HuionX50.apk</code>.</li>
+    <li>Autorisez l'installation depuis cette source si Android le demande, puis accordez l'accès au stockage au premier lancement.</li>
+  </ol>
+  <h3>Installation par câble USB (ADB)</h3>
+  <pre>adb install -r dist/mSYNCH-HuionX50.apk</pre>
+
+  <h2>4. Appairer le Mac et la Huion X50</h2>
+  <ol>
+    <li>Sur le Mac, cliquez sur <strong>Appairer QR</strong> dans la barre supérieure (ou <strong>Mon QR Code</strong> en bas de la barre latérale).</li>
+    <li>Sur la Huion X50, ouvrez <strong>mSYNCH</strong> et touchez <strong>Scanner QR</strong> en haut à droite.</li>
+    <li>Visez le QR Code du Mac : la tablette récupère l'identifiant (<code>MSYN-XXXX-XXXX-XXXX</code>), l'IP locale et le port (<code>22840</code>), puis établit la connexion.</li>
+    <li>En secours sans caméra, utilisez <strong>Appareils &gt; Saisir IP / ID</strong> sur la tablette.</li>
+  </ol>
+
+  <h2>5. Ajouter et partager un dossier</h2>
+  <div class="card">
+    <p><strong>Modes disponibles par dossier :</strong></p>
+    <ul>
+      <li><strong>Bidirectionnel :</strong> modifications synchronisées dans les deux sens (ex. <code>Croquis &amp; Krita</code>).</li>
+      <li><strong>Envoi seul :</strong> le Mac pousse les fichiers vers la tablette sans accepter de modifications distantes (ex. <code>Références &amp; Moodboards</code>).</li>
+      <li><strong>Réception seule :</strong> le Mac récupère les exports produits sur la tablette (ex. <code>Exports PNG &amp; PDF</code>).</li>
+    </ul>
+  </div>
+
+  <h2>6. Conflits et corbeille de versions</h2>
+  <ul>
+    <li><strong>Corbeille de versions :</strong> activée par défaut, sauvegarde l'ancienne version dans <code>.msynch-versions/</code> avant tout remplacement.</li>
+    <li><strong>Conflits :</strong> en cas de modification simultanée sur les deux appareils, la version entrante est conservée en <code>&lt;nom&gt;.sync-conflict-&lt;date&gt;-&lt;appareil&gt;.&lt;ext&gt;</code> et résolue depuis l'onglet <strong>Conflits</strong>.</li>
+  </ul>
+
+  <h2>7. Réglages et langues</h2>
+  <p>mSYNCH propose le thème <strong>Sombre</strong> et le thème <strong>Clair sable</strong> (Flat Round Design), quatre langues (<code>fr</code>, <code>en</code>, <code>es</code>, <code>it</code>) et la vérification quotidienne des mises à jour GitHub Releases avec contrôle de signature Developer ID.</p>
+
+  <footer>
+    <span>Starbudweiser &amp; Gemini (Google) · Licence MIT © 2026</span>
+    <span>DESKTOP MAC TOOLKIT · https://github.com/sponsors/starbudweiser</span>
+  </footer>
+</body>
+</html>

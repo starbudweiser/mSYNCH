@@ -1,0 +1,990 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>mSYNCH — Maquettes comparatives (3 designs Socle)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--rr:16}
+body{
+  font:13px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif;
+  background:#0b0b0d;
+  color:#f5f5f7;
+  -webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums;
+}
+
+/* ---------- Barre de contrôle de la page de maquettes ---------- */
+.page-top{padding:16px 28px 6px;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
+.page-top h1{font-size:19px;font-weight:700;letter-spacing:-0.01em}
+.page-top h1 .brand-m{color:#38d9c0}
+.page-top .page-sub{color:#98989f;font-size:13px}
+
+.controls-bar{
+  display:flex;align-items:center;gap:14px;padding:8px 28px 12px;flex-wrap:wrap;
+}
+.design-tabs{display:inline-flex;gap:6px}
+.design-tabs button{
+  background:#232327;color:#f5f5f7;border:0;padding:7px 15px;border-radius:999px;
+  font:inherit;font-weight:500;cursor:pointer;transition:background .15s,color .15s;
+}
+.design-tabs button:hover{background:#2c2c31}
+.design-tabs button.on{background:#84c2ff;color:#062847;font-weight:600}
+
+.seg{display:inline-flex;background:#232327;border-radius:999px;padding:3px;gap:2px}
+.seg button{
+  border:0;background:none;color:#98989f;font:inherit;font-size:12px;font-weight:500;
+  padding:4px 12px;border-radius:999px;cursor:pointer;transition:background .15s,color .15s;
+}
+.seg button.on{background:#35353a;color:#f5f5f7;font-weight:600}
+
+.round-tools{display:none;align-items:center;gap:10px;color:#98989f;font-size:12px}
+.round-tools.on{display:inline-flex}
+.round-tools input[type=range]{width:150px;accent-color:#84c2ff;cursor:pointer}
+.round-tools output{color:#f5f5f7;font-weight:600;min-width:28px;text-align:right}
+
+.legend{color:#98989f;padding:0 28px 12px;font-size:12px;max-width:1160px}
+.stage{padding:0 28px 36px;overflow-x:auto}
+
+/* ---------- Fenêtre de l'application mSYNCH ---------- */
+.win{
+  width:1160px;height:720px;
+  display:grid;
+  grid-template-columns:300px 1fr;
+  grid-template-rows:36px 1fr;
+  overflow:hidden;
+  background:var(--bg);
+  color:var(--text);
+  border-radius:var(--r-win);
+  border:var(--win-bd);
+  font-size:var(--fs-body);
+}
+
+/* Barre de titre compacte 36px */
+.titlebar{
+  grid-column:1 / 3;
+  height:36px;
+  display:flex;align-items:center;gap:12px;
+  padding:0 14px;
+  background:var(--bar-bg);
+  border-bottom:var(--bar-bd);
+}
+.lights{display:flex;gap:7px;flex:none}
+.lights i{width:12px;height:12px;border-radius:50%;display:block}
+.lights i:nth-child(1){background:#ff5f57}
+.lights i:nth-child(2){background:#febc2e}
+.lights i:nth-child(3){background:#28c840}
+
+.brand{
+  font-weight:700;font-size:14px;letter-spacing:.01em;margin-left:6px;
+  display:inline-flex;align-items:center;gap:0;flex:none;
+}
+.brand .m{color:var(--brand-m)}
+
+.status-strip{
+  margin-left:auto;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text-muted);
+}
+.status-pill{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:3px 10px;border-radius:var(--r-pill);
+  background:var(--pill-ok-bg);color:var(--pill-ok-fg);
+  font-weight:600;font-size:11.5px;
+}
+.status-dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.rate-chip{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:3px 10px;border-radius:var(--r-pill);
+  background:var(--control);color:var(--text);
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;
+}
+.rate-chip .dl{color:var(--rate-dl)}
+.rate-chip .ul{color:var(--rate-ul)}
+
+.tb-btn{
+  height:24px;padding:0 10px;border:0;border-radius:var(--r-ctl);
+  background:var(--control);color:var(--text);
+  font:inherit;font-size:11.5px;font-weight:500;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  cursor:pointer;transition:background .13s;
+}
+.tb-btn:hover{background:var(--control-hover)}
+.tb-btn.pri{background:var(--accent);color:var(--on-accent);font-weight:600}
+.tb-btn.pri:hover{opacity:.92}
+
+/* ---------- Colonne latérale ---------- */
+.sidebar-wrap{
+  padding:var(--pane-pad);
+  display:flex;flex-direction:column;
+  overflow:hidden;
+}
+.sidebar{
+  flex:1;
+  background:var(--side-bg);
+  border:var(--pane-bd);
+  border-radius:var(--r-pane);
+  padding:12px;
+  display:flex;flex-direction:column;gap:14px;
+  overflow:hidden;
+}
+
+.sec-h{
+  font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;
+  color:var(--text-muted);padding:0 6px;margin-bottom:6px;
+  display:flex;align-items:center;justify-content:space-between;
+}
+
+/* Navigation */
+.nav-list{display:flex;flex-direction:column;gap:2px}
+.nav-item{
+  height:32px;padding:0 10px;border-radius:var(--r-row);
+  display:flex;align-items:center;gap:9px;
+  color:var(--text);cursor:pointer;transition:background .13s;
+}
+.nav-item:hover{background:var(--surface-hover)}
+.nav-item.on{background:var(--surface-selected);font-weight:600;color:var(--text-strong)}
+.nav-ico{
+  width:18px;height:18px;display:grid;place-items:center;flex:none;
+  color:var(--text-muted);font-size:13px;
+}
+.nav-item.on .nav-ico{color:var(--accent-text)}
+.nav-label{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav-badge{
+  font-size:11px;font-weight:600;padding:1px 7px;border-radius:var(--r-pill);
+  background:var(--control);color:var(--text-muted);
+}
+.nav-item.on .nav-badge{background:var(--accent);color:var(--on-accent)}
+
+/* Appareils appairés */
+.dev-list{display:flex;flex-direction:column;gap:6px}
+.dev-row{
+  padding:8px 10px;border-radius:var(--r-card-sm);
+  background:var(--subcard-bg);border:var(--subcard-bd);
+  display:flex;align-items:center;gap:10px;cursor:pointer;
+  transition:background .13s;
+}
+.dev-row:hover{background:var(--surface-hover)}
+.dev-row.on{background:var(--surface-selected)}
+.dev-avatar{
+  width:30px;height:30px;border-radius:var(--r-tile);flex:none;
+  display:grid;place-items:center;font-weight:700;font-size:12px;
+}
+.dev-info{flex:1;min-width:0}
+.dev-name{
+  font-weight:600;font-size:12.5px;color:var(--text-strong);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.dev-meta{
+  font-size:11px;color:var(--text-muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.dev-state{
+  font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:var(--r-pill);flex:none;
+}
+.dev-state.sync{background:var(--pill-info-bg);color:var(--pill-info-fg)}
+.dev-state.ok{background:var(--pill-ok-bg);color:var(--pill-ok-fg)}
+.dev-state.idle{background:var(--control);color:var(--text-muted)}
+
+/* Carte ID local */
+.local-card{
+  margin-top:auto;
+  padding:10px 12px;border-radius:var(--r-card-sm);
+  background:var(--subcard-bg);border:var(--subcard-bd);
+  display:flex;flex-direction:column;gap:6px;
+}
+.local-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.local-title{font-size:12px;font-weight:600;color:var(--text-strong)}
+.local-id{
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:11px;color:var(--accent-text);letter-spacing:.03em;
+}
+.local-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px}
+.btn{
+  height:30px;padding:0 12px;border:0;border-radius:var(--r-ctl);
+  background:var(--control);color:var(--text);
+  font:inherit;font-size:12px;font-weight:500;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  cursor:pointer;transition:background .13s;
+}
+.btn:hover{background:var(--control-hover)}
+.btn.action{background:var(--action-bg);color:var(--action-fg);font-weight:600}
+.btn.pri{background:var(--accent);color:var(--on-accent);font-weight:600}
+
+/* ---------- Zone principale ---------- */
+.main-wrap{
+  padding:var(--main-pad);
+  display:flex;flex-direction:column;
+  overflow:hidden;
+}
+.main{
+  flex:1;
+  background:var(--main-bg);
+  border:var(--pane-bd);
+  border-radius:var(--r-pane);
+  padding:16px 18px;
+  display:flex;flex-direction:column;gap:14px;
+  overflow:hidden;
+}
+
+/* En-tête de la zone principale */
+.main-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.main-title-group h2{font-size:16px;font-weight:700;color:var(--text-strong);line-height:1.2}
+.main-title-group p{font-size:12px;color:var(--text-muted);margin-top:2px}
+
+.head-actions{display:flex;align-items:center;gap:8px}
+
+/* Ligne recherche + filtres (une seule ligne symétrique, jamais de ligne orpheline) */
+.filter-bar{display:flex;align-items:center;gap:10px}
+.search-box{
+  flex:1;height:32px;padding:0 12px;
+  background:var(--field-bg);border:var(--field-bd);border-radius:var(--r-field);
+  display:flex;align-items:center;gap:8px;color:var(--text-muted);font-size:12.5px;
+}
+.filter-pills{display:grid;grid-template-columns:repeat(4,auto);gap:6px;flex:none}
+.fpill{
+  height:30px;padding:0 12px;border:0;border-radius:var(--r-pill);
+  background:var(--control);color:var(--text-muted);
+  font:inherit;font-size:12px;font-weight:500;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  cursor:pointer;transition:background .13s,color .13s;
+}
+.fpill:hover{background:var(--control-hover);color:var(--text)}
+.fpill.on{background:var(--accent);color:var(--on-accent);font-weight:600}
+
+/* Compteurs synthèse (4 cartes symétriques sur 1 ligne) */
+.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.kpi{
+  padding:10px 12px;border-radius:var(--r-card-sm);
+  background:var(--card-bg);border:var(--card-bd);
+  display:flex;flex-direction:column;gap:3px;
+}
+.kpi-label{font-size:11px;color:var(--text-muted);font-weight:500}
+.kpi-val{font-size:17px;font-weight:700;color:var(--text-strong);line-height:1.2}
+.kpi-sub{font-size:11px;color:var(--text-muted)}
+.kpi-val.accent{color:var(--accent-text)}
+.kpi-val.ok{color:var(--status-ok)}
+
+/* Liste des dossiers synchronisés */
+.folder-list{display:flex;flex-direction:column;gap:8px;flex:1;overflow:hidden}
+.folder-card{
+  padding:11px 14px;border-radius:var(--r-card);
+  background:var(--card-bg);border:var(--card-bd);
+  display:grid;grid-template-columns:36px minmax(220px,1.5fr) 170px 150px 88px;
+  gap:12px;align-items:center;
+  cursor:pointer;transition:background .13s;
+}
+.folder-card:hover{background:var(--surface-hover)}
+.folder-card.selected{background:var(--surface-selected)}
+
+.f-ico{
+  width:36px;height:36px;border-radius:var(--r-tile);
+  display:grid;place-items:center;font-weight:700;font-size:14px;flex:none;
+}
+.f-main{min-width:0}
+.f-name-row{display:flex;align-items:center;gap:8px}
+.f-name{
+  font-weight:600;font-size:13.5px;color:var(--text-strong);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.f-mode{
+  font-size:10.5px;font-weight:600;padding:1.5px 7px;border-radius:var(--r-pill);
+  background:var(--control);color:var(--text-muted);flex:none;
+}
+.f-path{
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:11px;color:var(--text-muted);margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+
+.f-peers{display:flex;flex-direction:column;gap:3px}
+.f-peers-top{font-size:11.5px;color:var(--text);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f-peers-sub{font-size:11px;color:var(--text-muted)}
+
+.f-prog{display:flex;flex-direction:column;gap:4px}
+.f-prog-row{display:flex;justify-content:space-between;align-items:center;font-size:11.5px}
+.f-state-badge{
+  font-size:11px;font-weight:600;padding:2px 8px;border-radius:var(--r-pill);
+  display:inline-flex;align-items:center;gap:5px;width:fit-content;
+}
+.f-state-badge.sync{background:var(--pill-info-bg);color:var(--pill-info-fg)}
+.f-state-badge.ok{background:var(--pill-ok-bg);color:var(--pill-ok-fg)}
+.f-state-badge.pause{background:var(--pill-warn-bg);color:var(--pill-warn-fg)}
+
+.pbar{height:5px;border-radius:999px;background:var(--control);overflow:hidden}
+.pbar i{display:block;height:100%;background:var(--accent);border-radius:inherit}
+.f-prog-file{
+  font-size:10.5px;color:var(--text-muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+
+.f-act{display:flex;justify-content:flex-end;gap:6px}
+.act-btn{
+  height:28px;padding:0 10px;border:0;border-radius:var(--r-ctl);
+  background:var(--control);color:var(--text);font:inherit;font-size:11.5px;font-weight:500;
+  cursor:pointer;transition:background .13s;
+}
+.act-btn:hover{background:var(--control-hover)}
+
+/* Bandeau d'activité récente en pied */
+.activity-bar{
+  padding:9px 12px;border-radius:var(--r-card-sm);
+  background:var(--card-bg);border:var(--card-bd);
+  display:flex;align-items:center;gap:12px;font-size:11.5px;color:var(--text-muted);
+}
+.activity-tag{
+  font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:var(--r-pill);
+  background:var(--pill-lav-bg);color:var(--pill-lav-fg);flex:none;
+}
+.activity-text{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.activity-text b{color:var(--text-strong);font-weight:600}
+.activity-time{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;flex:none}
+
+/* =====================================================================
+   DESIGN 1 : FLAT ROUND (Pastel en sombre, Orange sable en clair)
+   ===================================================================== */
+[data-d="round"]{
+  --r-win:calc(var(--rr) * 1px + 4px);
+  --r-pane:calc(var(--rr) * 0.75px);
+  --r-card:calc(var(--rr) * 0.75px);
+  --r-card-sm:calc(var(--rr) * 0.65px);
+  --r-row:calc(var(--rr) * 0.6px);
+  --r-ctl:calc(var(--rr) * 0.55px);
+  --r-field:999px;
+  --r-pill:999px;
+  --r-tile:calc(var(--rr) * 0.55px);
+  --pane-pad:8px;
+  --main-pad:8px 8px 8px 0;
+  --fs-body:13px;
+  --bar-bg:transparent;
+  --bar-bd:none;
+}
+[data-d="round"][data-th="sombre"]{
+  --bg:#131316;
+  --side-bg:#232327;
+  --main-bg:#1c1c1f;
+  --card-bg:#232327;
+  --subcard-bg:#2c2c31;
+  --control:#2c2c31;
+  --control-hover:#38383e;
+  --surface-hover:#2c2c31;
+  --surface-selected:#35353a;
+  --field-bg:#232327;
+  --field-bd:0.5px solid rgba(255,255,255,.09);
+  --win-bd:1px solid #303035;
+  --pane-bd:0.5px solid rgba(255,255,255,.09);
+  --card-bd:0.5px solid rgba(255,255,255,.08);
+  --subcard-bd:none;
+  --text-strong:#ffffff;
+  --text:#f5f5f7;
+  --text-muted:#98989f;
+  --brand-m:#7dd3e8;
+  --accent:#84c2ff;
+  --on-accent:#062847;
+  --accent-text:#84c2ff;
+  --action-bg:#84c2ff;
+  --action-fg:#062847;
+  --status-ok:#8ee6ad;
+  --rate-dl:#7dd3e8;
+  --rate-ul:#b8a9ff;
+  --pill-ok-bg:#8ee6ad;--pill-ok-fg:#0e331c;
+  --pill-info-bg:#7dd3e8;--pill-info-fg:#092c36;
+  --pill-warn-bg:#f9cf87;--pill-warn-fg:#422804;
+  --pill-lav-bg:#b8a9ff;--pill-lav-fg:#20164d;
+  --tile-1-bg:#7dd3e8;--tile-1-fg:#092c36;
+  --tile-2-bg:#b8a9ff;--tile-2-fg:#20164d;
+  --tile-3-bg:#8ee6ad;--tile-3-fg:#0e331c;
+  --tile-4-bg:#f9cf87;--tile-4-fg:#422804;
+  --dev-1-bg:#e2a8f8;--dev-1-fg:#381147;
+  --dev-2-bg:#7dd3e8;--dev-2-fg:#092c36;
+  --dev-3-bg:#b8a9ff;--dev-3-fg:#20164d;
+}
+[data-d="round"][data-th="clair"]{
+  --bg:#ece3d0;
+  --side-bg:#f7f1e3;
+  --main-bg:#f7f1e3;
+  --card-bg:#efe7d3;
+  --subcard-bg:#e6dcc4;
+  --control:#e1d6bd;
+  --control-hover:#d8cbae;
+  --surface-hover:#e6dbc0;
+  --surface-selected:#dbcdae;
+  --field-bg:#e6dcc4;
+  --field-bd:0.5px solid #d6c9ab;
+  --win-bd:1px solid #d6c9ab;
+  --pane-bd:0.5px solid #d6c9ab;
+  --card-bd:0.5px solid #d6c9ab;
+  --subcard-bd:none;
+  --text-strong:#1c180e;
+  --text:#2b2619;
+  --text-muted:#5c533d;
+  --brand-m:#a8501c;
+  --accent:#e78a4e;
+  --on-accent:#1c180e;
+  --accent-text:#a8501c;
+  --action-bg:#e78a4e;
+  --action-fg:#1c180e;
+  --status-ok:#276038;
+  --rate-dl:#035a87;
+  --rate-ul:#a8501c;
+  --pill-ok-bg:#8ee6ad;--pill-ok-fg:#0e331c;
+  --pill-info-bg:#7dd3e8;--pill-info-fg:#092c36;
+  --pill-warn-bg:#f9cf87;--pill-warn-fg:#422804;
+  --pill-lav-bg:#b8a9ff;--pill-lav-fg:#20164d;
+  --tile-1-bg:#7dd3e8;--tile-1-fg:#092c36;
+  --tile-2-bg:#b8a9ff;--tile-2-fg:#20164d;
+  --tile-3-bg:#8ee6ad;--tile-3-fg:#0e331c;
+  --tile-4-bg:#f9cf87;--tile-4-fg:#422804;
+  --dev-1-bg:#e2a8f8;--dev-1-fg:#381147;
+  --dev-2-bg:#7dd3e8;--dev-2-fg:#092c36;
+  --dev-3-bg:#b8a9ff;--dev-3-fg:#20164d;
+}
+
+/* =====================================================================
+   DESIGN 2 : SOCLE STANDARD (Plat, dense, angles droits sur saisie, ambre)
+   ===================================================================== */
+[data-d="socle"]{
+  --r-win:8px;
+  --r-pane:0px;
+  --r-card:4px;
+  --r-card-sm:4px;
+  --r-row:4px;
+  --r-ctl:4px;
+  --r-field:0px;
+  --r-pill:4px;
+  --r-tile:4px;
+  --pane-pad:0px;
+  --main-pad:0px;
+  --fs-body:12.5px;
+}
+[data-d="socle"] .sidebar{border:0;border-right:1px solid var(--border-col);border-radius:0}
+[data-d="socle"] .main{border:0;border-radius:0}
+[data-d="socle"] .btn.action{text-transform:uppercase;letter-spacing:.04em;font-size:11px}
+
+[data-d="socle"][data-th="sombre"]{
+  --border-col:#303035;
+  --bg:#131316;
+  --bar-bg:#232327;
+  --bar-bd:1px solid #303035;
+  --side-bg:#1c1c1f;
+  --main-bg:#131316;
+  --card-bg:#1c1c1f;
+  --subcard-bg:#232327;
+  --control:#2c2c31;
+  --control-hover:#38383e;
+  --surface-hover:#2c2c31;
+  --surface-selected:#35353a;
+  --field-bg:#0c0c0e;
+  --field-bd:none;
+  --win-bd:1px solid #303035;
+  --pane-bd:none;
+  --card-bd:1px solid #303035;
+  --subcard-bd:1px solid #303035;
+  --text-strong:#ffffff;
+  --text:#f5f5f7;
+  --text-muted:#98989f;
+  --brand-m:#38d9c0;
+  --accent:#0369a1;
+  --on-accent:#ffffff;
+  --accent-text:#409cff;
+  --action-bg:#fbbf24;
+  --action-fg:#1a1a1a;
+  --status-ok:#30d158;
+  --rate-dl:#409cff;
+  --rate-ul:#30d158;
+  --pill-ok-bg:#14391f;--pill-ok-fg:#86efac;
+  --pill-info-bg:#232327;--pill-info-fg:#409cff;
+  --pill-warn-bg:#3f2a0c;--pill-warn-fg:#fde68a;
+  --pill-lav-bg:#232327;--pill-lav-fg:#f5f5f7;
+  --tile-1-bg:#2c2c31;--tile-1-fg:#409cff;
+  --tile-2-bg:#2c2c31;--tile-2-fg:#409cff;
+  --tile-3-bg:#2c2c31;--tile-3-fg:#30d158;
+  --tile-4-bg:#2c2c31;--tile-4-fg:#ff9f0a;
+  --dev-1-bg:#2c2c31;--dev-1-fg:#409cff;
+  --dev-2-bg:#2c2c31;--dev-2-fg:#30d158;
+  --dev-3-bg:#2c2c31;--dev-3-fg:#98989f;
+}
+[data-d="socle"][data-th="clair"]{
+  --border-col:#d6c9ab;
+  --bg:#ece3d0;
+  --bar-bg:#f7f1e3;
+  --bar-bd:1px solid #d6c9ab;
+  --side-bg:#f7f1e3;
+  --main-bg:#ece3d0;
+  --card-bg:#f7f1e3;
+  --subcard-bg:#efe7d3;
+  --control:#e1d6bd;
+  --control-hover:#d8cbae;
+  --surface-hover:#e6dbc0;
+  --surface-selected:#dbcdae;
+  --field-bg:#e6dcc4;
+  --field-bd:none;
+  --win-bd:1px solid #d6c9ab;
+  --pane-bd:none;
+  --card-bd:1px solid #d6c9ab;
+  --subcard-bd:1px solid #d6c9ab;
+  --text-strong:#1c180e;
+  --text:#2b2619;
+  --text-muted:#5c533d;
+  --brand-m:#0d8a78;
+  --accent:#0369a1;
+  --on-accent:#ffffff;
+  --accent-text:#035a87;
+  --action-bg:#fbbf24;
+  --action-fg:#1a1a1a;
+  --status-ok:#276038;
+  --rate-dl:#035a87;
+  --rate-ul:#276038;
+  --pill-ok-bg:#d9e6c9;--pill-ok-fg:#1f4a2c;
+  --pill-info-bg:#e1d6bd;--pill-info-fg:#035a87;
+  --pill-warn-bg:#f3e0b4;--pill-warn-fg:#5e3a05;
+  --pill-lav-bg:#e1d6bd;--pill-lav-fg:#2b2619;
+  --tile-1-bg:#e1d6bd;--tile-1-fg:#035a87;
+  --tile-2-bg:#e1d6bd;--tile-2-fg:#035a87;
+  --tile-3-bg:#e1d6bd;--tile-3-fg:#276038;
+  --tile-4-bg:#e1d6bd;--tile-4-fg:#764b06;
+  --dev-1-bg:#e1d6bd;--dev-1-fg:#035a87;
+  --dev-2-bg:#e1d6bd;--dev-2-fg:#276038;
+  --dev-3-bg:#e1d6bd;--dev-3-fg:#5c533d;
+}
+
+/* =====================================================================
+   DESIGN 3 : FLAT MAT (Natif macOS mat, filets 0.5px, capsules, accent système)
+   ===================================================================== */
+[data-d="mat"]{
+  --r-win:14px;
+  --r-pane:13px;
+  --r-card:12px;
+  --r-card-sm:10px;
+  --r-row:10px;
+  --r-ctl:999px;
+  --r-field:999px;
+  --r-pill:999px;
+  --r-tile:9px;
+  --pane-pad:8px;
+  --main-pad:8px 8px 8px 0;
+  --fs-body:13px;
+  --bar-bg:transparent;
+  --bar-bd:none;
+}
+[data-d="mat"][data-th="sombre"]{
+  --bg:#131316;
+  --side-bg:#232327;
+  --main-bg:#1c1c1f;
+  --card-bg:#232327;
+  --subcard-bg:rgba(255,255,255,.06);
+  --control:rgba(255,255,255,.08);
+  --control-hover:rgba(255,255,255,.13);
+  --surface-hover:rgba(255,255,255,.08);
+  --surface-selected:rgba(255,255,255,.15);
+  --field-bg:rgba(255,255,255,.08);
+  --field-bd:0.5px solid rgba(255,255,255,.09);
+  --win-bd:1px solid #303035;
+  --pane-bd:0.5px solid rgba(255,255,255,.09);
+  --card-bd:0.5px solid rgba(255,255,255,.09);
+  --subcard-bd:0.5px solid rgba(255,255,255,.07);
+  --text-strong:#f5f5f7;
+  --text:#f5f5f7;
+  --text-muted:rgba(235,235,245,.62);
+  --brand-m:#38d9c0;
+  --accent:#0a84ff;
+  --on-accent:#ffffff;
+  --accent-text:#0a84ff;
+  --action-bg:#0a84ff;
+  --action-fg:#ffffff;
+  --status-ok:#30d158;
+  --rate-dl:#0a84ff;
+  --rate-ul:#30d158;
+  --pill-ok-bg:rgba(48,209,88,.16);--pill-ok-fg:#30d158;
+  --pill-info-bg:rgba(10,132,255,.16);--pill-info-fg:#409cff;
+  --pill-warn-bg:rgba(255,159,10,.16);--pill-warn-fg:#ff9f0a;
+  --pill-lav-bg:rgba(255,255,255,.09);--pill-lav-fg:#f5f5f7;
+  --tile-1-bg:rgba(255,255,255,.10);--tile-1-fg:#f5f5f7;
+  --tile-2-bg:rgba(255,255,255,.10);--tile-2-fg:#f5f5f7;
+  --tile-3-bg:rgba(255,255,255,.10);--tile-3-fg:#f5f5f7;
+  --tile-4-bg:rgba(255,255,255,.10);--tile-4-fg:#f5f5f7;
+  --dev-1-bg:#2c2c31;--dev-1-fg:#f5f5f7;
+  --dev-2-bg:#2c2c31;--dev-2-fg:#f5f5f7;
+  --dev-3-bg:#2c2c31;--dev-3-fg:#f5f5f7;
+}
+[data-d="mat"][data-th="clair"]{
+  --bg:#ece3d0;
+  --side-bg:#f7f1e3;
+  --main-bg:#f7f1e3;
+  --card-bg:#f7f1e3;
+  --subcard-bg:rgba(43,38,25,.05);
+  --control:rgba(43,38,25,.06);
+  --control-hover:rgba(43,38,25,.10);
+  --surface-hover:rgba(43,38,25,.06);
+  --surface-selected:rgba(43,38,25,.11);
+  --field-bg:rgba(43,38,25,.06);
+  --field-bd:0.5px solid rgba(43,38,25,.13);
+  --win-bd:1px solid #d6c9ab;
+  --pane-bd:0.5px solid rgba(43,38,25,.13);
+  --card-bd:0.5px solid rgba(43,38,25,.13);
+  --subcard-bd:0.5px solid rgba(43,38,25,.10);
+  --text-strong:#2b2619;
+  --text:#2b2619;
+  --text-muted:#5c533d;
+  --brand-m:#0d8a78;
+  --accent:#007aff;
+  --on-accent:#ffffff;
+  --accent-text:#007aff;
+  --action-bg:#007aff;
+  --action-fg:#ffffff;
+  --status-ok:#276038;
+  --rate-dl:#007aff;
+  --rate-ul:#276038;
+  --pill-ok-bg:rgba(52,199,89,.16);--pill-ok-fg:#1f5e31;
+  --pill-info-bg:rgba(0,122,255,.13);--pill-info-fg:#005cc5;
+  --pill-warn-bg:rgba(255,159,10,.18);--pill-warn-fg:#764b06;
+  --pill-lav-bg:rgba(43,38,25,.08);--pill-lav-fg:#2b2619;
+  --tile-1-bg:rgba(43,38,25,.08);--tile-1-fg:#2b2619;
+  --tile-2-bg:rgba(43,38,25,.08);--tile-2-fg:#2b2619;
+  --tile-3-bg:rgba(43,38,25,.08);--tile-3-fg:#2b2619;
+  --tile-4-bg:rgba(43,38,25,.08);--tile-4-fg:#2b2619;
+  --dev-1-bg:#e1d6bd;--dev-1-fg:#2b2619;
+  --dev-2-bg:#e1d6bd;--dev-2-fg:#2b2619;
+  --dev-3-bg:#e1d6bd;--dev-3-fg:#2b2619;
+}
+
+/* Couleurs des tuiles */
+.f-ico.t1{background:var(--tile-1-bg);color:var(--tile-1-fg)}
+.f-ico.t2{background:var(--tile-2-bg);color:var(--tile-2-fg)}
+.f-ico.t3{background:var(--tile-3-bg);color:var(--tile-3-fg)}
+.f-ico.t4{background:var(--tile-4-bg);color:var(--tile-4-fg)}
+.dev-avatar.d1{background:var(--dev-1-bg);color:var(--dev-1-fg)}
+.dev-avatar.d2{background:var(--dev-2-bg);color:var(--dev-2-fg)}
+.dev-avatar.d3{background:var(--dev-3-bg);color:var(--dev-3-fg)}
+</style>
+</head>
+<body>
+
+<div class="page-top">
+  <h1><span class="brand-m">m</span>SYNCH — Maquettes comparatives</h1>
+  <span class="page-sub">Écran principal macOS dans les trois designs de Socle (synchronisation P2P avec tablette Android Huion X50)</span>
+</div>
+
+<div class="controls-bar">
+  <nav class="design-tabs" id="designTabs">
+    <button data-d="round" class="on">Flat Round</button>
+    <button data-d="socle">Socle standard</button>
+    <button data-d="mat">Flat Mat</button>
+  </nav>
+
+  <span class="seg" id="themeSeg">
+    <button data-th="sombre" class="on">Sombre</button>
+    <button data-th="clair">Clair sable</button>
+  </span>
+
+  <div class="round-tools on" id="roundTools">
+    <label for="rr">Arrondis</label>
+    <input type="range" id="rr" min="0" max="28" value="16">
+    <output id="rrv">16</output>
+    <span class="seg" id="presets">
+      <button data-v="0">Carré</button>
+      <button data-v="10">Doux</button>
+      <button data-v="16" class="on">Rond</button>
+      <button data-v="26">Très rond</button>
+    </span>
+  </div>
+</div>
+
+<div class="legend" id="legend"></div>
+
+<div class="stage">
+  <div class="win" id="win" data-d="round" data-th="sombre">
+    <!-- Barre de titre compacte 36px -->
+    <header class="titlebar">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="brand"><span class="m">m</span>SYNCH</div>
+      <div class="status-strip">
+        <span class="status-pill"><span class="status-dot"></span>Synchronisation active · 2 appareils en ligne</span>
+        <span class="rate-chip"><span class="dl">↓ 14,2 Mo/s</span><span class="ul">↑ 3,8 Mo/s</span></span>
+        <button class="tb-btn" type="button">Pause tout</button>
+        <button class="tb-btn pri" type="button">Appairer QR</button>
+      </div>
+    </header>
+
+    <!-- Colonne latérale gauche -->
+    <aside class="sidebar-wrap">
+      <div class="sidebar">
+        <div>
+          <div class="sec-h"><span>Navigation</span></div>
+          <div class="nav-list">
+            <div class="nav-item on">
+              <span class="nav-ico">⇄</span>
+              <span class="nav-label">Dossiers synchronisés</span>
+              <span class="nav-badge">4</span>
+            </div>
+            <div class="nav-item">
+              <span class="nav-ico">◎</span>
+              <span class="nav-label">Appareils appairés</span>
+              <span class="nav-badge">3</span>
+            </div>
+            <div class="nav-item">
+              <span class="nav-ico">☰</span>
+              <span class="nav-label">Journal d'activité</span>
+              <span class="nav-badge">12</span>
+            </div>
+            <div class="nav-item">
+              <span class="nav-ico">⚑</span>
+              <span class="nav-label">Conflits</span>
+              <span class="nav-badge">0</span>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="sec-h"><span>Appareils</span><span>LAN · TLS 1.3</span></div>
+          <div class="dev-list">
+            <div class="dev-row on">
+              <div class="dev-avatar d1">X50</div>
+              <div class="dev-info">
+                <div class="dev-name">Huion X50</div>
+                <div class="dev-meta">Android · Wi-Fi LAN</div>
+              </div>
+              <span class="dev-state sync">74 %</span>
+            </div>
+            <div class="dev-row">
+              <div class="dev-avatar d2">MB</div>
+              <div class="dev-info">
+                <div class="dev-name">MacBook Pro</div>
+                <div class="dev-meta">macOS · Réseau local</div>
+              </div>
+              <span class="dev-state ok">À jour</span>
+            </div>
+            <div class="dev-row">
+              <div class="dev-avatar d3">NA</div>
+              <div class="dev-info">
+                <div class="dev-name">NAS Synology</div>
+                <div class="dev-meta">Synchro il y a 18 min</div>
+              </div>
+              <span class="dev-state idle">Veille</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="local-card">
+          <div class="local-top">
+            <span class="local-title">Cet appareil · Mac Studio</span>
+            <span class="dev-state ok">Actif</span>
+          </div>
+          <div class="local-id">ID : MSYN-4K8P-9Q2L-7V3R</div>
+          <div class="local-actions">
+            <button class="btn" type="button">Mon QR Code</button>
+            <button class="btn action" type="button">+ Dossier</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Zone principale -->
+    <main class="main-wrap">
+      <div class="main">
+        <div class="main-head">
+          <div class="main-title-group">
+            <h2>Dossiers synchronisés</h2>
+            <p>Synchronisation directe pair-à-pair sans serveur tiers, chiffrée de bout en bout.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn" type="button">Tout analyser</button>
+            <button class="btn pri" type="button">+ Ajouter un dossier</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <span class="kpi-label">Fichiers suivis</span>
+            <span class="kpi-val">1 750</span>
+            <span class="kpi-sub">12,2 Go au total</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Transfert actif</span>
+            <span class="kpi-val accent">14,2 Mo/s</span>
+            <span class="kpi-sub">Vers Huion X50 · LAN</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Dossiers à jour</span>
+            <span class="kpi-val ok">2 / 4</span>
+            <span class="kpi-sub">1 en cours · 1 en pause</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Client Android APK</span>
+            <span class="kpi-val">v1.0.0</span>
+            <span class="kpi-sub">Huion X50 connecté</span>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="search-box">⌕  Rechercher un dossier, un chemin ou un appareil…</div>
+          <div class="filter-pills">
+            <button class="fpill on" type="button">Tous (4)</button>
+            <button class="fpill" type="button">En cours (1)</button>
+            <button class="fpill" type="button">À jour (2)</button>
+            <button class="fpill" type="button">En pause (1)</button>
+          </div>
+        </div>
+
+        <div class="folder-list">
+          <div class="folder-card selected">
+            <div class="f-ico t1">KR</div>
+            <div class="f-main">
+              <div class="f-name-row">
+                <span class="f-name">Croquis &amp; Krita — Huion X50</span>
+                <span class="f-mode">Bidirectionnel</span>
+              </div>
+              <div class="f-path">/Users/stephan/Dessins/Huion_X50</div>
+            </div>
+            <div class="f-peers">
+              <div class="f-peers-top">Huion X50</div>
+              <div class="f-peers-sub">148 fichiers · 2,4 Go</div>
+            </div>
+            <div class="f-prog">
+              <div class="f-prog-row">
+                <span class="f-state-badge sync">Synchro 74 %</span>
+                <span>4 s</span>
+              </div>
+              <div class="pbar"><i style="width:74%"></i></div>
+              <div class="f-prog-file">planche_04_encrage.kra</div>
+            </div>
+            <div class="f-act">
+              <button class="act-btn" type="button">Pause</button>
+              <button class="act-btn" type="button">⋯</button>
+            </div>
+          </div>
+
+          <div class="folder-card">
+            <div class="f-ico t2">RF</div>
+            <div class="f-main">
+              <div class="f-name-row">
+                <span class="f-name">Références &amp; Moodboards</span>
+                <span class="f-mode">Envoi seul</span>
+              </div>
+              <div class="f-path">/Volumes/OWC 6To/RESSOURCES/References</div>
+            </div>
+            <div class="f-peers">
+              <div class="f-peers-top">Huion X50, MacBook Pro</div>
+              <div class="f-peers-sub">1 204 fichiers · 8,7 Go</div>
+            </div>
+            <div class="f-prog">
+              <span class="f-state-badge ok">✓ À jour</span>
+              <div class="f-prog-file">Vérifié il y a 2 min</div>
+            </div>
+            <div class="f-act">
+              <button class="act-btn" type="button">Ouvrir</button>
+              <button class="act-btn" type="button">⋯</button>
+            </div>
+          </div>
+
+          <div class="folder-card">
+            <div class="f-ico t3">NT</div>
+            <div class="f-main">
+              <div class="f-name-row">
+                <span class="f-name">Notes &amp; Scénarios</span>
+                <span class="f-mode">Bidirectionnel</span>
+              </div>
+              <div class="f-path">/Users/stephan/Documents/Projets_Notes</div>
+            </div>
+            <div class="f-peers">
+              <div class="f-peers-top">Huion X50, MacBook Pro, NAS</div>
+              <div class="f-peers-sub">86 fichiers · 14 Mo</div>
+            </div>
+            <div class="f-prog">
+              <span class="f-state-badge ok">✓ À jour</span>
+              <div class="f-prog-file">Vérifié il y a 6 min</div>
+            </div>
+            <div class="f-act">
+              <button class="act-btn" type="button">Ouvrir</button>
+              <button class="act-btn" type="button">⋯</button>
+            </div>
+          </div>
+
+          <div class="folder-card">
+            <div class="f-ico t4">EX</div>
+            <div class="f-main">
+              <div class="f-name-row">
+                <span class="f-name">Exports PNG &amp; PDF Tablette</span>
+                <span class="f-mode">Réception seule</span>
+              </div>
+              <div class="f-path">/Users/stephan/Exports/Tablette_X50</div>
+            </div>
+            <div class="f-peers">
+              <div class="f-peers-top">Huion X50</div>
+              <div class="f-peers-sub">312 fichiers · 1,1 Go</div>
+            </div>
+            <div class="f-prog">
+              <span class="f-state-badge pause">En pause</span>
+              <div class="f-prog-file">3 fichiers en attente</div>
+            </div>
+            <div class="f-act">
+              <button class="act-btn" type="button">Reprendre</button>
+              <button class="act-btn" type="button">⋯</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="activity-bar">
+          <span class="activity-tag">Dernier transfert</span>
+          <span class="activity-text"><b>planche_03_couleur.psd</b> (48,6 Mo) reçu depuis <b>Huion X50</b> dans Croquis &amp; Krita</span>
+          <span class="activity-time">00:08:42</span>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+const win = document.getElementById('win');
+const legend = document.getElementById('legend');
+const roundTools = document.getElementById('roundTools');
+const rr = document.getElementById('rr');
+const rrv = document.getElementById('rrv');
+
+const descriptions = {
+  round: 'Flat Round Design : surfaces mates arrondies, pastilles pastel en sombre (accent bleu pastel #84c2ff), orange sable (#e78a4e) en clair sable. Curseur d\'arrondis réglable.',
+  socle: 'Socle standard : interface plate et dense, filets 1 px, zones de saisie à angles droits, bouton d\'action ambre (#fbbf24), sombre (#131316) et clair sable (#ece3d0).',
+  mat: 'Flat Mat Design : apparence native macOS en surfaces mates opaques, filets 0,5 px, capsules neutres et couleur d\'accentuation système (#0a84ff / #007aff).'
+};
+
+function updateLegend() {
+  legend.textContent = descriptions[win.dataset.d] || '';
+}
+
+document.getElementById('designTabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-d]');
+  if (!btn) return;
+  document.querySelectorAll('#designTabs button').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  win.dataset.d = btn.dataset.d;
+  roundTools.classList.toggle('on', btn.dataset.d === 'round');
+  updateLegend();
+});
+
+document.getElementById('themeSeg').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-th]');
+  if (!btn) return;
+  document.querySelectorAll('#themeSeg button').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  win.dataset.th = btn.dataset.th;
+});
+
+function setRadius(val) {
+  document.documentElement.style.setProperty('--rr', val);
+  rr.value = val;
+  rrv.textContent = val;
+  document.querySelectorAll('#presets button').forEach(b => {
+    b.classList.toggle('on', Number(b.dataset.v) === Number(val));
+  });
+}
+
+rr.addEventListener('input', () => setRadius(rr.value));
+document.getElementById('presets').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-v]');
+  if (!btn) return;
+  setRadius(btn.dataset.v);
+});
+
+updateLegend();
+</script>
+</body>
+</html>
