@@ -4,56 +4,100 @@ import Foundation
 enum FolderIndexer {
     static let blockSize = 128 * 1024 // 128 KiB (identique sur Android)
 
+    static func isSafeRelativePath(_ relativePath: String) -> Bool {
+        if relativePath.isEmpty || relativePath.hasPrefix("/") { return false }
+        let parts = relativePath.split(separator: "/", omittingEmptySubsequences: false)
+        return !parts.contains("..") && !parts.contains(".") && !parts.contains("")
+    }
+
     static func scanFolder(at rootPath: String, ignoreRaw: String, previous: [FileIndexEntry] = []) -> [FileIndexEntry] {
         let fm = FileManager.default
-        let rootURL = URL(fileURLWithPath: rootPath).standardizedFileURL
-        guard fm.fileExists(atPath: rootURL.path) else { return [] }
+        let rootURL = URL(fileURLWithPath: rootPath).resolvingSymlinksInPath().standardizedFileURL
+        var isRootDir: ObjCBool = false
+        guard fm.fileExists(atPath: rootURL.path, isDirectory: &isRootDir), isRootDir.boolValue else {
+            return []
+        }
 
         let rules = IgnoreRules(raw: ignoreRaw)
-        let prevMap = Dictionary(uniqueKeysWithValues: previous.map { ($0.relativePath, $0) })
+        let prevMap = Dictionary(
+            previous.map { ($0.relativePath.precomposedStringWithCanonicalMapping, $0) },
+            uniquingKeysWith: { _, latest in latest }
+        )
         var entries: [FileIndexEntry] = []
+        var visitedDirs: Set<String> = [rootURL.path]
 
-        guard let enumerator = fm.enumerator(
-            at: rootURL,
-            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .fileSizeKey, .contentModificationDateKey],
-            options: [.skipsPackageDescendants]
-        ) else { return [] }
+        let keys: [URLResourceKey] = [
+            .isRegularFileKey,
+            .isDirectoryKey,
+            .isSymbolicLinkKey,
+            .fileSizeKey,
+            .contentModificationDateKey
+        ]
 
-        let rootPrefix = rootURL.path.hasSuffix("/") ? rootURL.path : rootURL.path + "/"
+        func walk(dirURL: URL, relPrefix: String) {
+            guard let children = try? fm.contentsOfDirectory(
+                at: dirURL,
+                includingPropertiesForKeys: keys,
+                options: []
+            ) else {
+                return
+            }
 
-        for case let fileURL as URL in enumerator {
-            let stdPath = fileURL.standardizedFileURL.path
-            guard stdPath.hasPrefix(rootPrefix) else { continue }
-            let relPath = String(stdPath.dropFirst(rootPrefix.count))
+            for child in children {
+                let rawName = child.lastPathComponent
+                let normName = rawName.precomposedStringWithCanonicalMapping
+                let relPath = relPrefix.isEmpty ? normName : "\(relPrefix)/\(normName)"
 
-            if rules.shouldIgnore(relativePath: relPath) {
-                if (try? fileURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-                    enumerator.skipDescendants()
+                if rules.shouldIgnore(relativePath: relPath) || rules.shouldIgnore(relativePath: rawName) {
+                    continue
                 }
-                continue
-            }
 
-            guard let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]),
-                  values.isRegularFile == true else {
-                continue
-            }
+                let resolved = child.resolvingSymlinksInPath().standardizedFileURL
+                var isDirFlag: ObjCBool = false
+                guard fm.fileExists(atPath: resolved.path, isDirectory: &isDirFlag) else {
+                    continue
+                }
 
-            let size = Int64(values.fileSize ?? 0)
-            let mtimeMs = Int64((values.contentModificationDate?.timeIntervalSince1970 ?? 0) * 1000)
+                if isDirFlag.boolValue {
+                    // Évite les boucles de liens symboliques tout en parcourant tous les sous-dossiers (y compris paquets)
+                    guard visitedDirs.insert(resolved.path).inserted else { continue }
+                    let mtimeMs = Int64(((try? resolved.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)?.timeIntervalSince1970 ?? 0) * 1000)
+                    entries.append(FileIndexEntry(
+                        relativePath: relPath,
+                        size: 0,
+                        mtimeMs: mtimeMs,
+                        deleted: false,
+                        sha256: "",
+                        blockHashes: [],
+                        isDirectory: true
+                    ))
+                    walk(dirURL: resolved, relPrefix: relPath)
+                } else {
+                    guard let values = try? resolved.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]),
+                          values.isRegularFile == true else {
+                        continue
+                    }
+                    let size = Int64(values.fileSize ?? 0)
+                    let mtimeMs = Int64((values.contentModificationDate?.timeIntervalSince1970 ?? 0) * 1000)
 
-            if let cached = prevMap[relPath], cached.size == size, cached.mtimeMs == mtimeMs, !cached.deleted {
-                entries.append(cached)
-            } else if let (fileHash, blockHashes) = hashFile(at: fileURL) {
-                entries.append(FileIndexEntry(
-                    relativePath: relPath,
-                    size: size,
-                    mtimeMs: mtimeMs,
-                    deleted: false,
-                    sha256: fileHash,
-                    blockHashes: blockHashes
-                ))
+                    if let cached = prevMap[relPath], !cached.isDir, cached.size == size, cached.mtimeMs == mtimeMs, !cached.deleted {
+                        entries.append(cached)
+                    } else if let (fileHash, blockHashes) = hashFile(at: resolved) {
+                        entries.append(FileIndexEntry(
+                            relativePath: relPath,
+                            size: size,
+                            mtimeMs: mtimeMs,
+                            deleted: false,
+                            sha256: fileHash,
+                            blockHashes: blockHashes,
+                            isDirectory: nil
+                        ))
+                    }
+                }
             }
         }
+
+        walk(dirURL: rootURL, relPrefix: "")
         return entries.sorted { $0.relativePath < $1.relativePath }
     }
 
@@ -76,9 +120,23 @@ enum FolderIndexer {
         return (wholeHash, blockHashes)
     }
 
+    static func resolveExistingFileURL(rootPath: String, relativePath: String) -> URL? {
+        guard isSafeRelativePath(relativePath) else { return nil }
+        let fm = FileManager.default
+        let rootURL = URL(fileURLWithPath: rootPath)
+        let direct = rootURL.appendingPathComponent(relativePath)
+        if fm.fileExists(atPath: direct.path) { return direct }
+        let nfc = rootURL.appendingPathComponent(relativePath.precomposedStringWithCanonicalMapping)
+        if fm.fileExists(atPath: nfc.path) { return nfc }
+        let nfd = rootURL.appendingPathComponent(relativePath.decomposedStringWithCanonicalMapping)
+        if fm.fileExists(atPath: nfd.path) { return nfd }
+        return nil
+    }
+
     static func readBlock(at rootPath: String, relativePath: String, blockIndex: Int) -> Data? {
-        let url = URL(fileURLWithPath: rootPath).appendingPathComponent(relativePath)
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        guard blockIndex >= 0,
+              let url = resolveExistingFileURL(rootPath: rootPath, relativePath: relativePath),
+              let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
 
         let offset = UInt64(blockIndex) * UInt64(blockSize)
@@ -90,8 +148,14 @@ enum FolderIndexer {
         }
     }
 
+    static func ensureDirectory(at rootPath: String, relativePath: String) {
+        guard isSafeRelativePath(relativePath) else { return }
+        let dirURL = URL(fileURLWithPath: rootPath).appendingPathComponent(relativePath)
+        try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+    }
+
     static func backupVersionIfNeeded(at rootPath: String, relativePath: String, keepVersions: Bool) {
-        guard keepVersions else { return }
+        guard keepVersions, isSafeRelativePath(relativePath) else { return }
         let fm = FileManager.default
         let source = URL(fileURLWithPath: rootPath).appendingPathComponent(relativePath)
         guard fm.fileExists(atPath: source.path) else { return }
@@ -110,6 +174,9 @@ enum FolderIndexer {
         mtimeMs: Int64,
         keepVersions: Bool
     ) throws {
+        guard isSafeRelativePath(relativePath) else {
+            throw NSError(domain: "mSYNCH.FolderIndexer", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid relative path"])
+        }
         let fm = FileManager.default
         let targetURL = URL(fileURLWithPath: rootPath).appendingPathComponent(relativePath)
         try fm.createDirectory(at: targetURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -131,9 +198,9 @@ enum FolderIndexer {
     }
 
     static func conflictFilePath(relativePath: String, remoteDeviceName: String, date: Date = Date()) -> String {
-        let url = URL(fileURLWithPath: relativePath)
-        let ext = url.pathExtension
-        let stem = url.deletingPathExtension().path
+        let ns = relativePath as NSString
+        let ext = ns.pathExtension
+        let stem = ns.deletingPathExtension
         let df = DateFormatter()
         df.dateFormat = "yyyyMMdd-HHmmss"
         let safePeer = remoteDeviceName.replacingOccurrences(of: " ", with: "_")

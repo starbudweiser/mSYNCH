@@ -24,6 +24,7 @@ final class SyncEngine: ObservableObject {
     let identity: DeviceIdentity
     private var transport: P2PTransport?
     private var localIndexes: [String: [FileIndexEntry]] = [:]
+    private var scanningFolders: Set<String> = []
     private var incomingBuffers: [String: [Int: Data]] = [:] // key: folderId|path
     private var expectedEntries: [String: FileIndexEntry] = [:]
 
@@ -40,10 +41,24 @@ final class SyncEngine: ObservableObject {
 
         let loaded = store.load()
         self.settings = loaded.settings
-        self.folders = loaded.folders
-        self.peers = loaded.peers
+        // Réinitialise tout état transitoire (.scanning / .syncing) figé lors d'une fermeture précédente
+        self.folders = loaded.folders.map { f in
+            var copy = f
+            if !copy.paused && (copy.state == .scanning || copy.state == .syncing) {
+                copy.state = .upToDate
+                copy.progress = 1.0
+                copy.activeFileName = nil
+            }
+            return copy
+        }
+        self.peers = loaded.peers.map { p in
+            var copy = p
+            copy.isOnline = false
+            return copy
+        }
         self.conflicts = loaded.conflicts
         self.events = loaded.events
+        self.localIndexes = store.loadIndexes()
 
         L10n.currentLanguage = settings.language
 
@@ -329,7 +344,8 @@ final class SyncEngine: ObservableObject {
     func scanFolder(id: String) {
         guard let idx = folders.firstIndex(where: { $0.id == id }) else { return }
         let folder = folders[idx]
-        if folder.paused || folder.state == .scanning { return }
+        if folder.paused || scanningFolders.contains(id) { return }
+        scanningFolders.insert(id)
         folders[idx].state = .scanning
 
         let path = folder.localPath
@@ -338,16 +354,25 @@ final class SyncEngine: ObservableObject {
 
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let entries = FolderIndexer.scanFolder(at: path, ignoreRaw: ignore, previous: previous)
-            let totalBytes = entries.reduce(Int64(0)) { $0 + $1.size }
+            let fileEntries = entries.filter { !$0.isDir }
+            let totalBytes = fileEntries.reduce(Int64(0)) { $0 + $1.size }
             Task { @MainActor in
-                guard let self, let i = self.folders.firstIndex(where: { $0.id == id }) else { return }
+                guard let self else { return }
+                self.scanningFolders.remove(id)
+                guard let i = self.folders.firstIndex(where: { $0.id == id }) else { return }
                 self.localIndexes[id] = entries
-                self.folders[i].fileCount = entries.count
+                self.folders[i].fileCount = fileEntries.count
                 self.folders[i].totalBytes = totalBytes
                 self.folders[i].lastVerified = Date()
                 if self.folders[i].state == .scanning {
                     self.folders[i].state = .upToDate
                     self.folders[i].progress = 1.0
+                }
+                self.persist()
+                let snapshot = self.localIndexes
+                let storeRef = self.store
+                DispatchQueue.global(qos: .background).async {
+                    storeRef.saveIndexes(snapshot)
                 }
                 self.transport?.broadcastHello()
                 self.broadcastIndex(folderId: id, entries: entries)
@@ -358,7 +383,6 @@ final class SyncEngine: ObservableObject {
     private func broadcastIndex(folderId: String, entries: [FileIndexEntry]) {
         guard let folder = folders.first(where: { $0.id == folderId }),
               folder.mode != .receiveOnly else { return }
-        let msg = WireIndex(folderId: folderId, entries: entries)
         let targetPeerIds: [String]
         if folder.peerIds.isEmpty {
             targetPeerIds = peers.filter(\.isOnline).map(\.id)
@@ -367,8 +391,30 @@ final class SyncEngine: ObservableObject {
                 peers.first(where: { $0.id == pid && $0.isOnline }) != nil
             }
         }
-        for peerId in targetPeerIds {
-            transport?.send(to: peerId, type: .index, payload: msg)
+        guard !targetPeerIds.isEmpty else { return }
+
+        // Découpe l'index par lots (<= 80 entrées ou <= 10 000 blocs par trame) pour ne jamais saturer la trame de 16 Mio
+        var chunks: [[FileIndexEntry]] = []
+        var current: [FileIndexEntry] = []
+        var blockCount = 0
+        for e in entries {
+            if !current.isEmpty && (current.count >= 80 || blockCount + e.blockHashes.count > 10_000) {
+                chunks.append(current)
+                current = []
+                blockCount = 0
+            }
+            current.append(e)
+            blockCount += e.blockHashes.count
+        }
+        if !current.isEmpty || chunks.isEmpty {
+            chunks.append(current)
+        }
+
+        for chunk in chunks {
+            let msg = WireIndex(folderId: folderId, entries: chunk)
+            for peerId in targetPeerIds {
+                transport?.send(to: peerId, type: .index, payload: msg)
+            }
         }
     }
 
@@ -511,27 +557,45 @@ extension SyncEngine: P2PTransportDelegate {
                   self.folders[fIdx].mode != .sendOnly else {
                 return
             }
-            let localMap = Dictionary(uniqueKeysWithValues: (self.localIndexes[index.folderId] ?? []).map { ($0.relativePath, $0) })
+            let localMap = Dictionary(
+                (self.localIndexes[index.folderId] ?? []).map { ($0.relativePath.precomposedStringWithCanonicalMapping, $0) },
+                uniquingKeysWith: { _, latest in latest }
+            )
 
             for remoteEntry in index.entries where !remoteEntry.deleted {
-                if let local = localMap[remoteEntry.relativePath], local.sha256 == remoteEntry.sha256 {
+                guard FolderIndexer.isSafeRelativePath(remoteEntry.relativePath) else { continue }
+                let normRel = remoteEntry.relativePath.precomposedStringWithCanonicalMapping
+                if remoteEntry.isDir {
+                    FolderIndexer.ensureDirectory(at: self.folders[fIdx].localPath, relativePath: normRel)
                     continue
                 }
-                let key = "\(index.folderId)|\(remoteEntry.relativePath)"
+                if let local = localMap[normRel], !local.isDir, local.sha256 == remoteEntry.sha256 {
+                    continue
+                }
+                let key = "\(index.folderId)|\(normRel)"
                 self.expectedEntries[key] = remoteEntry
                 self.incomingBuffers[key] = [:]
                 self.folders[fIdx].state = .syncing
-                self.folders[fIdx].activeFileName = URL(fileURLWithPath: remoteEntry.relativePath).lastPathComponent
+                self.folders[fIdx].activeFileName = URL(fileURLWithPath: normRel).lastPathComponent
 
                 if remoteEntry.blockHashes.isEmpty {
                     // Empty file
                     try? FolderIndexer.writeFileAtomically(
                         at: self.folders[fIdx].localPath,
-                        relativePath: remoteEntry.relativePath,
+                        relativePath: normRel,
                         data: Data(),
                         mtimeMs: remoteEntry.mtimeMs,
                         keepVersions: self.folders[fIdx].keepVersions
                     )
+                    var updated = (self.localIndexes[index.folderId] ?? []).filter { $0.relativePath.precomposedStringWithCanonicalMapping != normRel }
+                    updated.append(remoteEntry)
+                    self.localIndexes[index.folderId] = updated
+                    let files = updated.filter { !$0.isDir }
+                    self.folders[fIdx].fileCount = files.count
+                    self.folders[fIdx].totalBytes = files.reduce(Int64(0)) { $0 + $1.size }
+                    self.folders[fIdx].state = .upToDate
+                    self.folders[fIdx].progress = 1.0
+                    self.folders[fIdx].activeFileName = nil
                 } else {
                     for bIdx in 0..<remoteEntry.blockHashes.count {
                         let req = WireReqBlock(folderId: index.folderId, relativePath: remoteEntry.relativePath, blockIndex: bIdx)
@@ -572,7 +636,8 @@ extension SyncEngine: P2PTransportDelegate {
 
     nonisolated func transportDidReceiveBlockData(from deviceId: String, block: WireBlockData) {
         Task { @MainActor in
-            let key = "\(block.folderId)|\(block.relativePath)"
+            let normRel = block.relativePath.precomposedStringWithCanonicalMapping
+            let key = "\(block.folderId)|\(normRel)"
             guard let entry = self.expectedEntries[key],
                   let fIdx = self.folders.firstIndex(where: { $0.id == block.folderId }),
                   let rawData = Data(base64Encoded: block.dataBase64) else {
@@ -636,6 +701,12 @@ extension SyncEngine: P2PTransportDelegate {
 
                 self.incomingBuffers.removeValue(forKey: key)
                 self.expectedEntries.removeValue(forKey: key)
+                var updated = (self.localIndexes[folder.id] ?? []).filter { $0.relativePath.precomposedStringWithCanonicalMapping != normRel }
+                updated.append(entry)
+                self.localIndexes[folder.id] = updated
+                let fileEntries = updated.filter { !$0.isDir }
+                self.folders[fIdx].fileCount = fileEntries.count
+                self.folders[fIdx].totalBytes = fileEntries.reduce(Int64(0)) { $0 + $1.size }
                 self.folders[fIdx].state = .upToDate
                 self.folders[fIdx].progress = 1.0
                 self.folders[fIdx].activeFileName = nil
@@ -644,12 +715,17 @@ extension SyncEngine: P2PTransportDelegate {
                     id: UUID().uuidString,
                     timestamp: Date(),
                     folderName: folder.name,
-                    fileName: URL(fileURLWithPath: block.relativePath).lastPathComponent,
+                    fileName: URL(fileURLWithPath: normRel).lastPathComponent,
                     peerName: peerName,
                     bytes: Int64(full.count),
                     isInbound: true
                 ), at: 0)
                 self.persist()
+                let snapshot = self.localIndexes
+                let storeRef = self.store
+                DispatchQueue.global(qos: .background).async {
+                    storeRef.saveIndexes(snapshot)
+                }
             }
         }
     }

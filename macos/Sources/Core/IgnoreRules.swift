@@ -10,8 +10,8 @@ struct IgnoreRules {
             .split { $0 == "," || $0 == "\n" }
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && !$0.hasPrefix("#") }
-        // Always ignore internal temp/version files
-        for mandatory in [".msynch-versions", "*.msynch.tmp", ".DS_Store"] {
+        // Always ignore internal temp/version/macOS metadata files
+        for mandatory in [".msynch-versions", "*.msynch.tmp", ".DS_Store", "._*", "Icon\r"] {
             if !list.contains(mandatory) { list.append(mandatory) }
         }
         self.patterns = list

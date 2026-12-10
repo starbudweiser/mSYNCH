@@ -8,9 +8,10 @@ struct PersistedState: Codable {
     var events: [TransferEvent]
 }
 
-final class Store {
+final class Store: Sendable {
     let baseDir: URL
     private let stateURL: URL
+    private let indexesURL: URL
     let identityURL: URL
 
     init(isDevBuild: Bool = Store.detectDevBuild()) {
@@ -18,6 +19,7 @@ final class Store {
         let dirName = isDevBuild ? "mSYNCH.dev" : "mSYNCH"
         self.baseDir = appSupport.appendingPathComponent(dirName, isDirectory: true)
         self.stateURL = baseDir.appendingPathComponent("state.json")
+        self.indexesURL = baseDir.appendingPathComponent("indexes.json")
         self.identityURL = baseDir.appendingPathComponent("identity.json")
         try? FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
     }
@@ -47,6 +49,20 @@ final class Store {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         if let data = try? encoder.encode(state) {
             try? data.write(to: stateURL, options: .atomic)
+        }
+    }
+
+    func loadIndexes() -> [String: [FileIndexEntry]] {
+        guard let data = try? Data(contentsOf: indexesURL),
+              let decoded = try? JSONDecoder().decode([String: [FileIndexEntry]].self, from: data) else {
+            return [:]
+        }
+        return decoded
+    }
+
+    func saveIndexes(_ indexes: [String: [FileIndexEntry]]) {
+        if let data = try? JSONEncoder().encode(indexes) {
+            try? data.write(to: indexesURL, options: .atomic)
         }
     }
 }

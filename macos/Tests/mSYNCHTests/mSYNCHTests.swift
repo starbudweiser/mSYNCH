@@ -70,13 +70,66 @@ final class mSYNCHTests: XCTestCase {
         )
 
         let entries = FolderIndexer.scanFolder(at: dir.path, ignoreRaw: IgnoreRules.defaultPatterns)
-        XCTAssertEqual(entries.count, 1)
-        XCTAssertEqual(entries[0].relativePath, "art/sketch.kra")
-        XCTAssertEqual(entries[0].blockHashes.count, 2)
+        let files = entries.filter { !$0.isDir }
+        let dirs = entries.filter { $0.isDir }
+        XCTAssertEqual(dirs.map(\.relativePath), ["art"])
+        XCTAssertEqual(files.count, 1)
+        XCTAssertEqual(files[0].relativePath, "art/sketch.kra")
+        XCTAssertEqual(files[0].blockHashes.count, 2)
 
         let b0 = FolderIndexer.readBlock(at: dir.path, relativePath: "art/sketch.kra", blockIndex: 0)
         let b1 = FolderIndexer.readBlock(at: dir.path, relativePath: "art/sketch.kra", blockIndex: 1)
         XCTAssertEqual(b0?.count, FolderIndexer.blockSize)
         XCTAssertEqual(b1?.count, 1024)
+    }
+
+    func testRecursiveSubfoldersAccentsAndPackages() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("msynch-rec-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        // Sous-dossiers imbriqués, accents NFD, paquet macOS (.rtfd), dossier vide et métadonnées ignorées
+        try FolderIndexer.writeFileAtomically(
+            at: dir.path,
+            relativePath: "BD/Gaston Lagaffe/01 - Premie\u{0300}res gaffes.kepub.epub",
+            data: Data("gaston".utf8),
+            mtimeMs: 1_700_000_000_000,
+            keepVersions: false
+        )
+        try FolderIndexer.writeFileAtomically(
+            at: dir.path,
+            relativePath: "Notes.rtfd/chapitre1.txt",
+            data: Data("hello".utf8),
+            mtimeMs: 1_700_000_000_000,
+            keepVersions: false
+        )
+        try fm.createDirectory(at: dir.appendingPathComponent("Vide/SousVide"), withIntermediateDirectories: true)
+        try Data("junk".utf8).write(to: dir.appendingPathComponent("BD/._hidden"))
+
+        let entries = FolderIndexer.scanFolder(at: dir.path, ignoreRaw: IgnoreRules.defaultPatterns)
+        let filePaths = entries.filter { !$0.isDir }.map(\.relativePath)
+        let dirPaths = entries.filter { $0.isDir }.map(\.relativePath)
+
+        XCTAssertEqual(filePaths, [
+            "BD/Gaston Lagaffe/01 - Premières gaffes.kepub.epub",
+            "Notes.rtfd/chapitre1.txt"
+        ])
+        XCTAssertTrue(dirPaths.contains("BD/Gaston Lagaffe"))
+        XCTAssertTrue(dirPaths.contains("Notes.rtfd"))
+        XCTAssertTrue(dirPaths.contains("Vide/SousVide"))
+
+        // Vérifie la lecture par chemin NFC sur fichier NFD
+        let block = FolderIndexer.readBlock(
+            at: dir.path,
+            relativePath: "BD/Gaston Lagaffe/01 - Premières gaffes.kepub.epub",
+            blockIndex: 0
+        )
+        XCTAssertEqual(block, Data("gaston".utf8))
+
+        // Vérifie conflictFilePath sur un sous-dossier sans préfixe CWD
+        let conflict = FolderIndexer.conflictFilePath(relativePath: "BD/Gaston Lagaffe/tome1.epub", remoteDeviceName: "Huion X50")
+        XCTAssertTrue(conflict.hasPrefix("BD/Gaston Lagaffe/tome1.sync-conflict-"))
+        XCTAssertTrue(conflict.hasSuffix("-Huion_X50.epub"))
     }
 }

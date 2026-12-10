@@ -408,7 +408,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                     modifier = Modifier.weight(1f)
                                 )
                                 FlatButton(p, AndroidL10n.t("Synchroniser", "Sync now"), primary = false) {
-                                    engine.scanAllFolders()
+                                    engine.scanAllFolders(requestRemoteSync = true)
                                 }
                             }
                         }

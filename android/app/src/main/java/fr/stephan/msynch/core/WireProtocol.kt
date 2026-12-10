@@ -24,7 +24,8 @@ data class FileIndexEntry(
     val mtimeMs: Long,
     val deleted: Boolean,
     val sha256: String,
-    val blockHashes: List<String>
+    val blockHashes: List<String>,
+    val isDirectory: Boolean = false
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("relativePath", relativePath)
@@ -33,6 +34,7 @@ data class FileIndexEntry(
         put("deleted", deleted)
         put("sha256", sha256)
         put("blockHashes", JSONArray(blockHashes))
+        if (isDirectory) put("isDirectory", true)
     }
 
     companion object {
@@ -45,7 +47,8 @@ data class FileIndexEntry(
                 mtimeMs = o.optLong("mtimeMs", 0),
                 deleted = o.optBoolean("deleted", false),
                 sha256 = o.optString("sha256", ""),
-                blockHashes = blocks
+                blockHashes = blocks,
+                isDirectory = o.optBoolean("isDirectory", false)
             )
         }
     }

@@ -31,6 +31,27 @@ struct FileIndexEntry: Codable, Equatable, Hashable {
     let deleted: Bool
     let sha256: String
     let blockHashes: [String]
+    let isDirectory: Bool?
+
+    init(
+        relativePath: String,
+        size: Int64,
+        mtimeMs: Int64,
+        deleted: Bool,
+        sha256: String,
+        blockHashes: [String],
+        isDirectory: Bool? = nil
+    ) {
+        self.relativePath = relativePath
+        self.size = size
+        self.mtimeMs = mtimeMs
+        self.deleted = deleted
+        self.sha256 = sha256
+        self.blockHashes = blockHashes
+        self.isDirectory = isDirectory
+    }
+
+    var isDir: Bool { isDirectory == true }
 }
 
 struct SyncFolder: Identifiable, Codable, Equatable {

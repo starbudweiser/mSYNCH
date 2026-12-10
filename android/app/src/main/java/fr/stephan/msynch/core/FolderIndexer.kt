@@ -4,37 +4,68 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.RandomAccessFile
 import java.security.MessageDigest
+import java.text.Normalizer
 
 object FolderIndexer {
     const val BLOCK_SIZE = 128 * 1024 // 128 KiB (identique macOS Swift)
 
-    private val defaultIgnored = setOf(".DS_Store", ".Trash", ".msynch-versions", "Thumbs.db")
+    private val defaultIgnored = setOf(".DS_Store", ".Trash", ".msynch-versions", "Thumbs.db", "Icon\r")
+
+    fun normalizeRel(path: String): String =
+        Normalizer.normalize(path, Normalizer.Form.NFC)
+
+    fun isSafeRelativePath(relativePath: String): Boolean {
+        if (relativePath.isEmpty() || relativePath.startsWith("/")) return false
+        val parts = relativePath.split("/")
+        return parts.none { it.isEmpty() || it == "." || it == ".." }
+    }
+
+    private fun shouldIgnoreName(name: String): Boolean =
+        name in defaultIgnored ||
+            name.startsWith("._") ||
+            name.endsWith(".msynch.tmp") ||
+            name.endsWith(".tmp")
 
     fun scanFolder(rootDir: File, previous: List<FileIndexEntry> = emptyList()): List<FileIndexEntry> {
         if (!rootDir.exists() || !rootDir.isDirectory) return emptyList()
         val result = mutableListOf<FileIndexEntry>()
-        val prevMap = previous.associateBy { it.relativePath }
-        val rootPath = rootDir.canonicalPath.trimEnd('/') + "/"
+        val prevMap = previous.associateBy { normalizeRel(it.relativePath) }
+        val visitedDirs = HashSet<String>()
+        runCatching { rootDir.canonicalPath }.getOrNull()?.let { visitedDirs.add(it) }
 
-        fun walk(dir: File) {
+        fun walk(dir: File, relPrefix: String) {
             val children = dir.listFiles() ?: return
             for (child in children) {
-                if (child.name in defaultIgnored || child.name.endsWith(".msynch.tmp") || child.name.endsWith(".tmp")) {
-                    continue
-                }
+                val rawName = child.name
+                if (shouldIgnoreName(rawName)) continue
+
+                val normName = normalizeRel(rawName)
+                val rel = if (relPrefix.isEmpty()) normName else "$relPrefix/$normName"
+
                 if (child.isDirectory) {
-                    walk(child)
+                    val canon = runCatching { child.canonicalPath }.getOrNull() ?: child.absolutePath
+                    if (!visitedDirs.add(canon)) continue
+                    result.add(
+                        FileIndexEntry(
+                            relativePath = rel,
+                            size = 0L,
+                            mtimeMs = child.lastModified(),
+                            deleted = false,
+                            sha256 = "",
+                            blockHashes = emptyList(),
+                            isDirectory = true
+                        )
+                    )
+                    walk(child, rel)
                 } else if (child.isFile) {
-                    val canon = child.canonicalPath
-                    if (!canon.startsWith(rootPath)) continue
-                    val rel = canon.removePrefix(rootPath)
                     val size = child.length()
                     val mtime = child.lastModified()
                     val cached = prevMap[rel]
-                    if (cached != null && cached.size == size && cached.mtimeMs == mtime && !cached.deleted) {
+                    if (cached != null && !cached.isDirectory && cached.size == size && cached.mtimeMs == mtime && !cached.deleted) {
                         result.add(cached)
                     } else {
-                        val (hash, blocks) = hashFile(child)
+                        val hashed = runCatching { hashFile(child) }.getOrNull() ?: continue
+                        val (hash, blocks) = hashed
                         result.add(
                             FileIndexEntry(
                                 relativePath = rel,
@@ -42,14 +73,15 @@ object FolderIndexer {
                                 mtimeMs = mtime,
                                 deleted = false,
                                 sha256 = hash,
-                                blockHashes = blocks
+                                blockHashes = blocks,
+                                isDirectory = false
                             )
                         )
                     }
                 }
             }
         }
-        walk(rootDir)
+        walk(rootDir, "")
         return result.sortedBy { it.relativePath }
     }
 
@@ -71,9 +103,20 @@ object FolderIndexer {
         return wholeHex to blocks
     }
 
+    private fun resolveExistingFile(rootDir: File, relativePath: String): File? {
+        if (!isSafeRelativePath(relativePath)) return null
+        val direct = File(rootDir, relativePath)
+        if (direct.exists() && direct.isFile) return direct
+        val nfc = File(rootDir, Normalizer.normalize(relativePath, Normalizer.Form.NFC))
+        if (nfc.exists() && nfc.isFile) return nfc
+        val nfd = File(rootDir, Normalizer.normalize(relativePath, Normalizer.Form.NFD))
+        if (nfd.exists() && nfd.isFile) return nfd
+        return null
+    }
+
     fun readBlock(rootDir: File, relativePath: String, blockIndex: Int): ByteArray? {
-        val file = File(rootDir, relativePath)
-        if (!file.exists() || !file.isFile) return null
+        if (blockIndex < 0) return null
+        val file = resolveExistingFile(rootDir, relativePath) ?: return null
         val offset = blockIndex.toLong() * BLOCK_SIZE.toLong()
         if (offset >= file.length()) return null
         val toRead = minOf(BLOCK_SIZE.toLong(), file.length() - offset).toInt()
@@ -85,8 +128,14 @@ object FolderIndexer {
         return out
     }
 
+    fun ensureDirectory(rootDir: File, relativePath: String): Boolean {
+        if (!isSafeRelativePath(relativePath)) return false
+        val dir = File(rootDir, normalizeRel(relativePath))
+        return dir.exists() || dir.mkdirs()
+    }
+
     fun tempFileFor(rootDir: File, relativePath: String): File {
-        val target = File(rootDir, relativePath)
+        val target = File(rootDir, normalizeRel(relativePath))
         val parent = target.parentFile
         if (parent != null && !parent.exists()) parent.mkdirs()
         return File(parent, ".${target.name}.msynch.tmp")
@@ -102,8 +151,9 @@ object FolderIndexer {
     }
 
     fun finalizeTempFile(rootDir: File, relativePath: String, expectedSize: Long, mtimeMs: Long): File {
-        val target = File(rootDir, relativePath)
-        val tmp = tempFileFor(rootDir, relativePath)
+        val norm = normalizeRel(relativePath)
+        val target = File(rootDir, norm)
+        val tmp = tempFileFor(rootDir, norm)
         RandomAccessFile(tmp, "rw").use { raf ->
             raf.setLength(expectedSize)
         }
@@ -117,7 +167,8 @@ object FolderIndexer {
     }
 
     fun writeAtomically(rootDir: File, relativePath: String, bytes: ByteArray, mtimeMs: Long): File {
-        val target = File(rootDir, relativePath)
+        val norm = normalizeRel(relativePath)
+        val target = File(rootDir, norm)
         target.parentFile?.mkdirs()
         val tmp = File(target.parentFile, ".${target.name}.msynch.tmp")
         tmp.writeBytes(bytes)
