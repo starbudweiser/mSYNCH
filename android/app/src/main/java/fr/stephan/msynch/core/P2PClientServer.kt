@@ -30,7 +30,9 @@ data class AndroidSyncFolder(
     val totalBytes: Long = 0,
     val progress: Float = 1f,
     val activeFile: String? = null,
-    val paused: Boolean = false
+    val paused: Boolean = false,
+    /** Racine introuvable : dossier suspendu, rien n'est créé ni écrit. */
+    val missing: Boolean = false
 )
 
 data class RemoteFolderOffer(
@@ -48,7 +50,11 @@ data class AndroidPeer(
     val name: String,
     val host: String,
     val port: Int,
-    val online: Boolean = false
+    val online: Boolean = false,
+    /** Empreinte épinglée ; vide = épinglage par l'identifiant saisi. */
+    val fingerprint: String = "",
+    /** Jeton du QR code, gardé jusqu'à la première réponse du Mac. */
+    val token: String = ""
 )
 
 data class AndroidTransferEvent(
@@ -74,6 +80,7 @@ class P2PClientServer(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var serverSocket: ServerSocket? = null
     private val outputs = ConcurrentHashMap<String, DataOutputStream>()
+    private val sockets = ConcurrentHashMap<String, Socket>()
     private val connectingHosts = ConcurrentHashMap.newKeySet<String>()
     private val localIndexes = ConcurrentHashMap<String, List<FileIndexEntry>>()
     private val pendingRemoteIndexes = ConcurrentHashMap<String, MutableList<Pair<String, JSONObject>>>()
@@ -89,6 +96,15 @@ class P2PClientServer(
 
     private val _peers = MutableStateFlow<List<AndroidPeer>>(loadSavedPeers())
     val peers = _peers.asStateFlow()
+
+    private val revoked: MutableSet<String> = ConcurrentHashMap.newKeySet<String>().apply {
+        addAll(context.getSharedPreferences("msynch_state", Context.MODE_PRIVATE).getStringSet("revoked", emptySet()) ?: emptySet())
+    }
+
+    private val tls by lazy { PeerTls(identity.privateKey, identity.certificate) { authorizedId(it) != null } }
+
+    private fun authorizedId(fingerprint: String): String? =
+        PeerIdentity.authorizedId(fingerprint, _peers.value.associate { it.id to it.fingerprint }, revoked)
 
     private val _events = MutableStateFlow<List<AndroidTransferEvent>>(emptyList())
     val events = _events.asStateFlow()
@@ -127,7 +143,7 @@ class P2PClientServer(
                 serverSocket = ss
                 while (isActive && !ss.isClosed) {
                     val sock = ss.accept()
-                    launch { handleSocket(sock) }
+                    launch { handleSocket(sock, expectedId = null) }
                 }
             }
         }
@@ -138,7 +154,7 @@ class P2PClientServer(
             while (isActive) {
                 _peers.value.forEach { p ->
                     if (!p.online && p.host.isNotBlank()) {
-                        connectToPeer(p.host, p.port)
+                        connectToPeer(p.host, p.port, p.id)
                     }
                 }
                 delay(5000)
@@ -189,8 +205,11 @@ class P2PClientServer(
                             override fun onServiceResolved(resolved: NsdServiceInfo) {
                                 val host = resolved.host?.hostAddress ?: return
                                 val svcPort = resolved.port
-                                if (host.isNotBlank() && svcPort > 0) {
-                                    connectToPeer(host, svcPort)
+                                // Seuls les appareils déjà appairés sont contactés
+                                val peerId = resolved.attributes["id"]?.toString(Charsets.UTF_8) ?: return
+                                val peer = _peers.value.firstOrNull { it.id == peerId } ?: return
+                                if (!peer.online && host.isNotBlank() && svcPort > 0) {
+                                    connectToPeer(host, svcPort, peerId)
                                 }
                             }
                         })
@@ -207,15 +226,53 @@ class P2PClientServer(
     }
 
     fun pairAndConnect(uri: PairingUri) {
-        val host = uri.host ?: ""
+        val id = uri.deviceId.trim().uppercase()
+        val pin = if (uri.fingerprint.length >= 32) uri.fingerprint.lowercase() else ""
+        val refusal = when {
+            !PeerIdentity.isValidDeviceId(id) -> localized(
+                "Identifiant du Mac requis (MSYN-…), ou scannez son QR code", "Mac ID required (MSYN-…), or scan its QR code",
+                "Se necesita el ID del Mac (MSYN-…) o escanea su código QR", "Serve l'ID del Mac (MSYN-…) o scansiona il QR")
+            id in revoked || pin in revoked -> localized(
+                "Appareil dissocié : refusé définitivement", "Unpaired device: permanently refused",
+                "Dispositivo desvinculado: rechazado definitivamente", "Dispositivo dissociato: rifiutato definitivamente")
+            else -> null
+        }
+        if (refusal != null) {
+            _lastError.value = refusal
+            return
+        }
         val current = _peers.value.toMutableList()
-        val idx = current.indexOfFirst { it.id == uri.deviceId }
-        val peer = AndroidPeer(uri.deviceId, uri.name, host, uri.port, online = false)
+        val idx = current.indexOfFirst { it.id == id }
+        val old = current.getOrNull(idx)
+        val host = uri.host?.takeIf { it.isNotBlank() } ?: old?.host ?: ""
+        val peer = AndroidPeer(
+            id, uri.name, host, uri.port,
+            online = old?.online ?: false,
+            fingerprint = pin.ifEmpty { old?.fingerprint ?: "" },
+            token = uri.token
+        )
         if (idx >= 0) current[idx] = peer else current.add(peer)
         _peers.value = current
         savePeers(current)
-        if (host.isNotBlank()) connectToPeer(host, uri.port)
+        if (host.isNotBlank()) connectToPeer(host, uri.port, id)
     }
+
+    /** Dissociation définitive. Pas encore de bouton dans l'interface. */
+    fun unpair(peerId: String) {
+        val peer = _peers.value.firstOrNull { it.id == peerId }
+        revoked.add(peerId)
+        peer?.fingerprint?.takeIf { it.length >= 32 }?.let { revoked.add(it) }
+        context.getSharedPreferences("msynch_state", Context.MODE_PRIVATE)
+            .edit().putStringSet("revoked", revoked.toSet()).apply()
+        _peers.value = _peers.value.filterNot { it.id == peerId }
+        savePeers(_peers.value)
+        _remoteOffers.value = _remoteOffers.value.filterNot { it.peerId == peerId }
+        outputs.remove(peerId)
+        sockets.remove(peerId)?.let { runCatching { it.close() } }
+    }
+
+    private fun localized(fr: String, en: String, es: String, it: String): String =
+        when (java.util.Locale.getDefault().language) { "fr" -> fr; "es" -> es; "it" -> it; else -> en }
 
     fun defaultPathForFolder(name: String): String {
         val safe = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifBlank { "Dossier" }
@@ -288,13 +345,14 @@ class P2PClientServer(
         scope.launch {
             val updated = _folders.value.map { f ->
                 if (f.paused) f
+                else if (!File(f.localPath).isDirectory) f.copy(missing = true, progress = 1f, activeFile = null)
                 else {
                     val entries = FolderIndexer.scanFolder(File(f.localPath), localIndexes[f.id] ?: emptyList())
                     val files = entries.filterNot { it.isDirectory }
                     val total = files.sumOf { it.size }
                     localIndexes[f.id] = entries
                     broadcastIndex(f.id, entries)
-                    f.copy(fileCount = files.size, totalBytes = total, progress = 1f, activeFile = null)
+                    f.copy(fileCount = files.size, totalBytes = total, progress = 1f, activeFile = null, missing = false)
                 }
             }
             _folders.value = updated
@@ -304,17 +362,16 @@ class P2PClientServer(
         }
     }
 
-    fun connectToPeer(host: String, port: Int) {
-        val key = "$host:$port"
-        if (!connectingHosts.add(key)) return
+    fun connectToPeer(host: String, port: Int, peerId: String) {
+        if (!connectingHosts.add(peerId)) return
         scope.launch {
             try {
                 val sock = Socket()
                 sock.connect(InetSocketAddress(host, port), 4500)
-                handleSocket(sock)
+                handleSocket(sock, expectedId = peerId)
             } catch (_: Exception) {
             } finally {
-                connectingHosts.remove(key)
+                connectingHosts.remove(peerId)
             }
         }
     }
@@ -350,26 +407,47 @@ class P2PClientServer(
         }
     }
 
-    private suspend fun handleSocket(sock: Socket) {
+    /** [expectedId] : appareil visé pour une connexion sortante, null pour une connexion entrante. */
+    private suspend fun handleSocket(raw: Socket, expectedId: String?) {
         var remoteId: String? = null
+        var output: DataOutputStream? = null
+        var sock: Socket = raw
         try {
-            val input = DataInputStream(sock.getInputStream())
-            val output = DataOutputStream(sock.getOutputStream())
+            // Rien n'est échangé tant que le certificat du pair n'est pas reconnu
+            val (ssl, fingerprint) = tls.secure(raw, asServer = expectedId == null)
+            sock = ssl
+            val peerId = authorizedId(fingerprint) ?: return
+            if (expectedId != null && peerId != expectedId) return
 
-            WireProtocol.writeFrame(output, WireType.HELLO, buildHelloJson())
+            val input = DataInputStream(ssl.inputStream)
+            val out = DataOutputStream(ssl.outputStream)
+            output = out
 
-            while (!sock.isClosed) {
+            val token = _peers.value.firstOrNull { it.id == peerId }?.token.orEmpty()
+            if (expectedId != null && token.isNotEmpty()) {
+                WireProtocol.writeFrame(out, WireType.PAIR, JSONObject().apply {
+                    put("token", token)
+                    put("deviceName", identity.defaultName)
+                    put("platform", "Android")
+                })
+            }
+            WireProtocol.writeFrame(out, WireType.HELLO, buildHelloJson())
+
+            while (!ssl.isClosed) {
                 val frame = WireProtocol.readFrame(input) ?: break
                 val (type, payload) = frame
+                if (authorizedId(fingerprint) != peerId) break
                 when (type) {
                     WireType.HELLO -> {
                         val o = JSONObject(payload)
-                        val id = o.getString("deviceId")
-                        val name = o.optString("deviceName", id)
-                        remoteId = id
-                        outputs[id] = output
-                        markPeerOnline(id, name, sock.inetAddress.hostAddress ?: "", true)
-                        parseRemoteOffers(id, name, o)
+                        if (o.getString("deviceId") != peerId) break
+                        val name = o.optString("deviceName", peerId)
+                        if (remoteId == null) ssl.soTimeout = 0
+                        remoteId = peerId
+                        outputs[peerId] = out
+                        sockets[peerId] = ssl
+                        markPeerOnline(peerId, name, ssl.inetAddress.hostAddress ?: "", fingerprint)
+                        parseRemoteOffers(peerId, name, o)
                         localIndexes.forEach { (fid, entries) -> broadcastIndex(fid, entries) }
                     }
                     WireType.INDEX -> {
@@ -384,15 +462,17 @@ class P2PClientServer(
                         val rid = remoteId ?: continue
                         handleBlockData(rid, JSONObject(payload))
                     }
-                    WireType.PING -> WireProtocol.writeFrame(output, WireType.PONG, null)
-                    WireType.PONG -> {}
+                    WireType.PING -> WireProtocol.writeFrame(out, WireType.PONG, null)
+                    WireType.PONG, WireType.PAIR -> {}
                 }
             }
         } catch (_: Exception) {
         } finally {
-            remoteId?.let { id ->
-                outputs.remove(id)
-                markPeerOnline(id, id, "", false)
+            val id = remoteId
+            val out = output
+            if (id != null && out != null && outputs.remove(id, out)) {
+                sockets.remove(id, sock)
+                markPeerOffline(id)
             }
             runCatching { sock.close() }
         }
@@ -492,14 +572,14 @@ class P2PClientServer(
         val folder = _folders.value.firstOrNull { it.id == task.folderId } ?: return
         if (folder.paused) return
         val rootDir = File(folder.localPath)
-        if (!rootDir.exists() && !rootDir.mkdirs()) {
-            _lastError.value = when (java.util.Locale.getDefault().language) { "fr" -> "Impossible de créer ${folder.localPath} (vérifiez l'accès au stockage)"; "es" -> "No se puede crear ${folder.localPath} (revisa el acceso al almacenamiento)"; "it" -> "Impossibile creare ${folder.localPath} (controlla l'accesso all'archiviazione)"; else -> "Cannot create ${folder.localPath} (check storage access)" }
+        if (!rootDir.isDirectory) {
+            suspendMissing(folder)
             return
         }
 
         val entry = task.entry
         val normRel = FolderIndexer.normalizeRel(entry.relativePath)
-        if (!FolderIndexer.isSafeRelativePath(normRel)) return
+        if (!FolderIndexer.isAcceptedRemotePath(rootDir, normRel)) return
         val fileName = File(normRel).name
 
         if (entry.blockHashes.isEmpty()) {
@@ -565,6 +645,15 @@ class P2PClientServer(
         onFileSynced(task.peerId, folder, finalFile, entry.copy(relativePath = normRel))
     }
 
+    private fun suspendMissing(folder: AndroidSyncFolder) {
+        _folders.value = _folders.value.map {
+            if (it.id == folder.id) it.copy(missing = true, progress = 1f, activeFile = null) else it
+        }
+        _lastError.value = localized(
+            "Dossier suspendu, introuvable : ${folder.localPath}", "Folder suspended, not found: ${folder.localPath}",
+            "Carpeta suspendida, no encontrada: ${folder.localPath}", "Cartella sospesa, non trovata: ${folder.localPath}")
+    }
+
     private fun onFileSynced(peerId: String, folder: AndroidSyncFolder, writtenFile: File, entry: FileIndexEntry) {
         runCatching {
             MediaScannerConnection.scanFile(context, arrayOf(writtenFile.absolutePath), null, null)
@@ -600,6 +689,10 @@ class P2PClientServer(
         if (folder.paused) return
 
         val rootDir = File(folder.localPath)
+        if (!rootDir.isDirectory) {
+            suspendMissing(folder)
+            return
+        }
         val arr = json.optJSONArray("entries") ?: return
         val localMap = (localIndexes[folderId] ?: emptyList()).associateBy { FolderIndexer.normalizeRel(it.relativePath) }
 
@@ -607,7 +700,7 @@ class P2PClientServer(
             val entry = FileIndexEntry.fromJson(arr.getJSONObject(i))
             if (entry.deleted) continue
             val normRel = FolderIndexer.normalizeRel(entry.relativePath)
-            if (!FolderIndexer.isSafeRelativePath(normRel)) continue
+            if (!FolderIndexer.isAcceptedRemotePath(rootDir, normRel)) continue
 
             if (entry.isDirectory) {
                 runCatching { FolderIndexer.ensureDirectory(rootDir, normRel) }
@@ -633,6 +726,7 @@ class P2PClientServer(
         val bIdx = json.getInt("blockIndex")
         val folder = _folders.value.firstOrNull { it.id == folderId && !it.paused } ?: return
         val out = outputs[peerId] ?: return
+        if (!FolderIndexer.isAcceptedRemotePath(File(folder.localPath), FolderIndexer.normalizeRel(relPath))) return
 
         scope.launch {
             val bytes = FolderIndexer.readBlock(File(folder.localPath), relPath, bIdx) ?: return@launch
@@ -662,20 +756,23 @@ class P2PClientServer(
         blockWaiters[waiterKey]?.complete(data)
     }
 
-    private fun markPeerOnline(id: String, name: String, host: String, online: Boolean) {
-        val current = _peers.value.toMutableList()
-        val idx = current.indexOfFirst { it.id == id }
-        if (idx >= 0) {
-            current[idx] = current[idx].copy(
-                name = name.ifBlank { current[idx].name },
-                online = online,
-                host = host.ifBlank { current[idx].host }
-            )
-        } else if (online) {
-            current.add(AndroidPeer(id, name, host, port, true))
+    /** Uniquement pour un pair déjà inscrit : une connexion n'ajoute jamais d'appareil. */
+    private fun markPeerOnline(id: String, name: String, host: String, fingerprint: String) {
+        _peers.value = _peers.value.map {
+            if (it.id == id) it.copy(
+                name = name.ifBlank { it.name },
+                online = true,
+                host = host.ifBlank { it.host },
+                fingerprint = fingerprint,
+                token = ""
+            ) else it
         }
-        _peers.value = current
-        savePeers(current)
+        savePeers(_peers.value)
+    }
+
+    private fun markPeerOffline(id: String) {
+        _peers.value = _peers.value.map { if (it.id == id) it.copy(online = false) else it }
+        savePeers(_peers.value)
     }
 
     private fun loadSavedFolders(): List<AndroidSyncFolder> {
@@ -715,7 +812,10 @@ class P2PClientServer(
         val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
         return List(arr.length()) { i ->
             val o = arr.getJSONObject(i)
-            AndroidPeer(o.getString("id"), o.getString("name"), o.optString("host", ""), o.optInt("port", 22840))
+            AndroidPeer(
+                o.getString("id"), o.getString("name"), o.optString("host", ""), o.optInt("port", 22840),
+                fingerprint = o.optString("fingerprint", ""), token = o.optString("token", "")
+            )
         }
     }
 
@@ -727,6 +827,8 @@ class P2PClientServer(
                 put("name", it.name)
                 put("host", it.host)
                 put("port", it.port)
+                put("fingerprint", it.fingerprint)
+                put("token", it.token)
             })
         }
         context.getSharedPreferences("msynch_state", Context.MODE_PRIVATE)

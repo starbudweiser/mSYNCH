@@ -89,6 +89,8 @@ struct PeerDevice: Identifiable, Codable, Equatable {
     var fingerprint: String
     var staticHost: String?
     var port: Int
+    /// Vrai si la fiche date de la liaison TLS (empreinte vérifiable).
+    var secured: Bool? = nil
 
     // Runtime status
     var isOnline: Bool = false

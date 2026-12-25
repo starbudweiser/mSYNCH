@@ -16,12 +16,13 @@ struct PairingURI: Equatable {
     let name: String
     let host: String?
     let port: Int
+    var token: String? = nil
 }
 
 final class DeviceIdentity {
     let deviceId: String
     let fingerprint: String
-    private let privateKey: P256.Signing.PrivateKey
+    let privateKey: P256.Signing.PrivateKey
 
     init(storageURL: URL) {
         if let data = try? Data(contentsOf: storageURL),
@@ -49,6 +50,7 @@ final class DeviceIdentity {
                 try? encoded.write(to: storageURL, options: .atomic)
             }
         }
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: storageURL.path)
     }
 
     static func formatDeviceId(from hash: Data) -> String {
@@ -64,18 +66,21 @@ final class DeviceIdentity {
         return "MSYN-\(p1)-\(p2)-\(p3)"
     }
 
-    func pairingURI(deviceName: String, port: Int) -> String {
+    func pairingURI(deviceName: String, port: Int, token: String? = nil) -> String {
         var comps = URLComponents()
         comps.scheme = "msynch"
         comps.host = "pair"
         var items = [
             URLQueryItem(name: "id", value: deviceId),
-            URLQueryItem(name: "fp", value: String(fingerprint.prefix(32))),
+            URLQueryItem(name: "fp", value: fingerprint),
             URLQueryItem(name: "name", value: deviceName),
             URLQueryItem(name: "port", value: String(port))
         ]
         if let ip = Self.localIPv4Address() {
             items.append(URLQueryItem(name: "host", value: ip))
+        }
+        if let token {
+            items.append(URLQueryItem(name: "token", value: token))
         }
         comps.queryItems = items
         return comps.string ?? "msynch://pair?id=\(deviceId)&port=\(port)"
@@ -89,16 +94,16 @@ final class DeviceIdentity {
               let items = comps.queryItems else {
             return nil
         }
-        let dict = Dictionary(uniqueKeysWithValues: items.compactMap { item -> (String, String)? in
+        let dict = Dictionary(items.compactMap { item -> (String, String)? in
             guard let v = item.value else { return nil }
             return (item.name, v)
-        })
+        }, uniquingKeysWith: { first, _ in first })
         guard let id = dict["id"], !id.isEmpty else { return nil }
         let fp = dict["fp"] ?? ""
         let name = dict["name"] ?? id
         let host = dict["host"]
         let port = Int(dict["port"] ?? "") ?? 22840
-        return PairingURI(deviceId: id, fingerprint: fp, name: name, host: host, port: port)
+        return PairingURI(deviceId: id, fingerprint: fp, name: name, host: host, port: port, token: dict["token"])
     }
 
     static func generateQRCode(from text: String, size: CGFloat = 200) -> NSImage? {

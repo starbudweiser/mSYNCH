@@ -1,15 +1,15 @@
 # mSYNCH, guide utilisateur
 
-Version 1.0.2 · Mac avec puce Apple, macOS 14 ou plus · Android 8 ou plus (tablette Huion X50)
+Version 1.0.2 · Mac avec puce Apple, macOS 14 ou plus · Android 10 ou plus (tablette Huion X50)
 Starbudweiser & Gemini (Google) · DESKTOP MAC TOOLKIT · Licence MIT
 
 mSYNCH synchronise des dossiers entre votre Mac et votre tablette sur le réseau Wi-Fi local, ou à distance par Tailscale. Aucun serveur ne reçoit vos fichiers.
 
-## Avant tout : la sécurité
+## La sécurité
 
-La liaison entre les appareils n'est pas chiffrée et mSYNCH ne vérifie pas l'identité de celui qui se connecte. Tout appareil capable de joindre le port `22840` de votre Mac ou de votre tablette, et qui parle le protocole de mSYNCH, peut lire et modifier les dossiers synchronisés. La liste « Partager avec » et le bouton « Dissocier » ne l'en empêchent pas.
+La liaison entre le Mac et la tablette est chiffrée (TLS 1.3) et chacun vérifie le certificat de l'autre. Un appareil que vous n'avez pas appairé est refusé avant de voir le moindre dossier. Un chemin reçu ne peut pas sortir du dossier partagé.
 
-Utilisez mSYNCH sur un réseau de confiance, chez vous ou par Tailscale, qui chiffre la liaison. Sur un Wi-Fi public, quittez l'application.
+Les versions publiées jusqu'à 1.0.3 n'ont pas cette protection et ne se connectent pas à celle-ci. Mettez à jour les deux appareils, puis scannez à nouveau le QR code : vos dossiers restent en place.
 
 ## Installer
 
@@ -27,9 +27,9 @@ Utilisez mSYNCH sur un réseau de confiance, chez vous ou par Tailscale, qui chi
 ## Relier le Mac et la tablette
 
 1. Sur le Mac, cliquez sur **Appairer QR**.
-2. Sur la tablette, touchez **Scanner QR** et visez le code. Il contient l'identifiant du Mac, son adresse IP et le port.
+2. Sur la tablette, touchez **Scanner QR** et visez le code. Gardez la fenêtre du code ouverte jusqu'à ce que la tablette passe **En ligne**. Le code contient l'identifiant du Mac, son empreinte, son adresse, le port et un jeton qui ne sert qu'une fois.
 
-Sans caméra, ouvrez l'onglet **Appareils** de la tablette, touchez **Saisir IP / ID** et recopiez l'identifiant (`MSYN-XXXX-XXXX-XXXX`) et l'adresse IP du Mac. Cette saisie manuelle utilise le port `22840`.
+Sans caméra, ouvrez l'onglet **Appareils** de la tablette, touchez **Saisir IP / ID** et recopiez l'identifiant (`MSYN-XXXX-XXXX-XXXX`) et l'adresse IP du Mac. Cette saisie manuelle utilise le port `22840`. Sur le Mac, ouvrez **Appairer QR** et saisissez l'identifiant affiché en bas de l'onglet **Dossiers** de la tablette : les deux appareils doivent se connaître.
 
 ## Partager un dossier
 
@@ -40,6 +40,8 @@ Sans caméra, ouvrez l'onglet **Appareils** de la tablette, touchez **Saisir IP 
    - **Réception seule** : le Mac reçoit et n'envoie rien.
 3. Cochez la tablette dans **Partager avec**, puis validez.
 4. Sur la tablette, le dossier apparaît sous « Partagés par le Mac ». **Accepter (auto)** le place dans `Documents/mSYNCH/`, **Choisir dossier…** permet d'indiquer un autre chemin.
+
+Un dossier introuvable (disque débranché, dossier déplacé) est marqué **Suspendu**. mSYNCH ne le recrée pas et le reprend à son retour.
 
 Toucher un dossier sur la tablette le met en pause ou le relance. Sur le Mac, le menu **⋯** d'un dossier permet de l'analyser, de le mettre en pause, de le modifier ou de le retirer. Retirer un dossier ne supprime aucun fichier.
 
@@ -69,7 +71,7 @@ Avant de remplacer un fichier, mSYNCH copie l'ancienne version dans le dossier `
 
 **Journal d'activité** liste les fichiers reçus par le Mac, et **Effacer l'historique** le vide. La tablette montre ses réceptions dans **Transferts**.
 
-**Appareils appairés** indique qui est en ligne. **Dissocier** retire un appareil de la liste, mais il y revient s'il se reconnecte.
+**Appareils appairés** indique qui est en ligne. **Dissocier** coupe la liaison et refuse cet appareil définitivement, même avec un nouveau QR code. Pour le relier de nouveau, il faut effacer les données de l'application sur la tablette, ce qui lui donne une nouvelle identité et oublie ses dossiers. Si un dossier n'était partagé qu'avec l'appareil retiré, il est mis en pause.
 
 ## Réglages du Mac
 

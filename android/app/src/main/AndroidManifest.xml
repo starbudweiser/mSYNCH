@@ -23,7 +23,7 @@
         android:label="mSYNCH"
         android:supportsRtl="true"
         android:theme="@style/Theme.mSYNCH"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="false">
 
         <activity
             android:name=".MainActivity"

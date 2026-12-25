@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
             startService(svcIntent)
         }
 
-        val engine = SyncService.sharedEngine ?: P2PClientServer(applicationContext, DeviceIdentity(applicationContext)).also {
+        val engine = SyncService.sharedEngine ?: P2PClientServer(applicationContext, DeviceIdentity()).also {
             it.start()
             SyncService.sharedEngine = it
         }
@@ -495,16 +495,19 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                     }
                                     PastelBadge(
                                         text = when {
+                                            folder.missing -> AndroidL10n.t("Suspendu", "Suspended", "Suspendida", "Sospesa")
                                             folder.paused -> AndroidL10n.t("En pause", "Paused", "En pausa", "In pausa")
                                             folder.progress < 0.99f -> "${(folder.progress * 100).toInt()} %"
                                             else -> AndroidL10n.t("✓ À jour", "✓ Up to date", "✓ Al día", "✓ Aggiornato")
                                         },
                                         bg = when {
+                                            folder.missing -> p.coralBg
                                             folder.paused -> p.peachBg
                                             folder.progress < 0.99f -> p.cyanBg
                                             else -> p.mintBg
                                         },
                                         fg = when {
+                                            folder.missing -> p.coralFg
                                             folder.paused -> p.peachFg
                                             folder.progress < 0.99f -> p.cyanFg
                                             else -> p.mintFg
@@ -610,7 +613,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                             .background(p.card)
                                             .border(0.5.dp, p.border, RoundedCornerShape(14.dp))
                                             .clickable {
-                                                if (peer.host.isNotBlank()) engine.connectToPeer(peer.host, peer.port)
+                                                if (peer.host.isNotBlank()) engine.connectToPeer(peer.host, peer.port, peer.id)
                                             }
                                             .padding(14.dp),
                                         verticalAlignment = Alignment.CenterVertically

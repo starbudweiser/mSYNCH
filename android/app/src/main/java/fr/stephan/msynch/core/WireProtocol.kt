@@ -11,7 +11,8 @@ enum class WireType(val code: Byte) {
     REQ_BLOCK(0x03),
     BLOCK_DATA(0x04),
     PING(0x05),
-    PONG(0x06);
+    PONG(0x06),
+    PAIR(0x07);
 
     companion object {
         fun fromCode(b: Byte): WireType? = entries.firstOrNull { it.code == b }
@@ -55,7 +56,7 @@ data class FileIndexEntry(
 }
 
 object WireProtocol {
-    const val VERSION = 1
+    const val VERSION = 2
     const val MAX_FRAME = 16 * 1024 * 1024
 
     fun writeFrame(out: DataOutputStream, type: WireType, json: JSONObject?) {

@@ -1,15 +1,15 @@
 # mSYNCH user guide
 
-Version 1.0.2 · Apple silicon Mac, macOS 14 or later · Android 8 or later (Huion X50 tablet)
+Version 1.0.2 · Apple silicon Mac, macOS 14 or later · Android 10 or later (Huion X50 tablet)
 Starbudweiser & Gemini (Google) · DESKTOP MAC TOOLKIT · MIT License
 
 mSYNCH syncs folders between your Mac and your tablet over your local Wi-Fi network, or remotely through Tailscale. No server receives your files.
 
-## Read this first: security
+## Security
 
-The link between devices is not encrypted, and mSYNCH does not check who is connecting. Any device that can reach port `22840` on your Mac or tablet and speaks the mSYNCH protocol can read and change the synced folders. The "Share with" list and the "Unpair" button do not stop it.
+The link between the Mac and the tablet is encrypted (TLS 1.3), and each side checks the other's certificate. A device you have not paired is turned away before it sees any folder. A received path cannot leave the shared folder.
 
-Use mSYNCH on a network you trust, at home or over Tailscale, which encrypts the link. On public Wi-Fi, quit the app.
+Releases up to 1.0.3 do not have this protection and cannot connect to this one. Update both devices, then scan the QR code again. Your folders stay where they are.
 
 ## Install
 
@@ -27,9 +27,9 @@ Use mSYNCH on a network you trust, at home or over Tailscale, which encrypts the
 ## Link the Mac and the tablet
 
 1. On the Mac, click **Pair QR**.
-2. On the tablet, tap **Scan QR** and point it at the code. It holds the Mac's ID, IP address and port.
+2. On the tablet, tap **Scan QR** and point it at the code. Keep the code window open until the tablet shows **Online**. The code holds the Mac's ID, fingerprint, address, port and a single-use token.
 
-Without a camera, open the tablet's **Devices** tab, tap **Enter IP / ID** and type the Mac's ID (`MSYN-XXXX-XXXX-XXXX`) and IP address. Manual entry uses port `22840`.
+Without a camera, open the tablet's **Devices** tab, tap **Enter IP / ID** and type the Mac's ID (`MSYN-XXXX-XXXX-XXXX`) and IP address. Manual entry uses port `22840`. On the Mac, open **Pair QR** and type the ID shown at the bottom of the tablet's **Folders** tab: each device has to know the other.
 
 ## Share a folder
 
@@ -40,6 +40,8 @@ Without a camera, open the tablet's **Devices** tab, tap **Enter IP / ID** and t
    - **Receive only**: the Mac receives and sends nothing.
 3. Tick the tablet under **Share with**, then confirm.
 4. On the tablet the folder appears under "Shared by Mac". **Accept (auto)** puts it in `Documents/mSYNCH/`, **Choose folder…** lets you give another path.
+
+A folder that cannot be found (unplugged drive, moved folder) is marked **Suspended**. mSYNCH does not recreate it and picks it up again when it returns.
 
 Tapping a folder on the tablet pauses or resumes it. On the Mac, a folder's **⋯** menu rescans, pauses, edits or removes it. Removing a folder deletes no file.
 
@@ -69,7 +71,7 @@ Before replacing a file, mSYNCH copies the old version into the `.msynch-version
 
 **Activity log** lists the files received by the Mac, and **Clear history** empties it. The tablet shows what it received under **Transfers**.
 
-**Paired devices** shows who is online. **Unpair** removes a device from the list, but it comes back if it reconnects.
+**Paired devices** shows who is online. **Unpair** cuts the link and refuses that device for good, even with a new QR code. To link it again you have to clear the app's data on the tablet, which gives it a new identity and makes it forget its folders. A folder that was shared only with the removed device is paused.
 
 ## Mac settings
 

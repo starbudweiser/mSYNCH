@@ -3,6 +3,7 @@ package fr.stephan.msynch.core
 import java.io.File
 import java.io.FileInputStream
 import java.io.RandomAccessFile
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.text.Normalizer
 
@@ -17,7 +18,34 @@ object FolderIndexer {
     fun isSafeRelativePath(relativePath: String): Boolean {
         if (relativePath.isEmpty() || relativePath.startsWith("/")) return false
         val parts = relativePath.split("/")
-        return parts.none { it.isEmpty() || it == "." || it == ".." }
+        return !relativePath.contains('\u0000') &&
+            parts.none { it.isEmpty() || it == "." || it == ".." || it.equals(".msynch-versions", ignoreCase = true) }
+    }
+
+    /** Vrai si le chemin reste dans le dossier partagé, liens symboliques compris. */
+    fun isContained(rootDir: File, relativePath: String): Boolean {
+        if (!isSafeRelativePath(relativePath) || !rootDir.isDirectory) return false
+        val root = runCatching { rootDir.canonicalFile.toPath() }.getOrNull() ?: return false
+        var current = root
+        for (part in relativePath.split("/")) {
+            current = current.resolve(part)
+            if (Files.isSymbolicLink(current)) {
+                val target = runCatching { current.toRealPath() }.getOrNull() ?: return false
+                if (!target.startsWith(root)) return false
+                current = target
+            } else if (!Files.exists(current)) {
+                return true // le reste sera créé
+            }
+        }
+        return true
+    }
+
+    /** Chemin reçu d'un pair : dans le dossier, et jamais un fichier que l'indexation ignore. */
+    fun isAcceptedRemotePath(rootDir: File, relativePath: String): Boolean =
+        isContained(rootDir, relativePath) && relativePath.split("/").none { shouldIgnoreName(it) }
+
+    private fun requireContained(rootDir: File, relativePath: String) {
+        if (!isContained(rootDir, relativePath)) throw SecurityException("Chemin refusé : $relativePath")
     }
 
     private fun shouldIgnoreName(name: String): Boolean =
@@ -38,6 +66,11 @@ object FolderIndexer {
             for (child in children) {
                 val rawName = child.name
                 if (shouldIgnoreName(rawName)) continue
+                // Un lien qui sort du dossier partagé n'est ni indexé ni suivi
+                if (Files.isSymbolicLink(child.toPath())) {
+                    val inside = runCatching { child.toPath().toRealPath().startsWith(rootDir.toPath().toRealPath()) }.getOrDefault(false)
+                    if (!inside) continue
+                }
 
                 val normName = normalizeRel(rawName)
                 val rel = if (relPrefix.isEmpty()) normName else "$relPrefix/$normName"
@@ -104,13 +137,13 @@ object FolderIndexer {
     }
 
     private fun resolveExistingFile(rootDir: File, relativePath: String): File? {
-        if (!isSafeRelativePath(relativePath)) return null
+        if (!isContained(rootDir, relativePath)) return null
         val direct = File(rootDir, relativePath)
         if (direct.exists() && direct.isFile) return direct
         val nfc = File(rootDir, Normalizer.normalize(relativePath, Normalizer.Form.NFC))
-        if (nfc.exists() && nfc.isFile) return nfc
+        if (nfc.exists() && nfc.isFile && isContained(rootDir, normalizeRel(relativePath))) return nfc
         val nfd = File(rootDir, Normalizer.normalize(relativePath, Normalizer.Form.NFD))
-        if (nfd.exists() && nfd.isFile) return nfd
+        if (nfd.exists() && nfd.isFile && isContained(rootDir, Normalizer.normalize(relativePath, Normalizer.Form.NFD))) return nfd
         return null
     }
 
@@ -129,14 +162,17 @@ object FolderIndexer {
     }
 
     fun ensureDirectory(rootDir: File, relativePath: String): Boolean {
-        if (!isSafeRelativePath(relativePath)) return false
+        if (!isContained(rootDir, relativePath)) return false
         val dir = File(rootDir, normalizeRel(relativePath))
         return dir.exists() || dir.mkdirs()
     }
 
     fun tempFileFor(rootDir: File, relativePath: String): File {
-        val target = File(rootDir, normalizeRel(relativePath))
+        val norm = normalizeRel(relativePath)
+        requireContained(rootDir, norm)
+        val target = File(rootDir, norm)
         val parent = target.parentFile
+        requireContained(rootDir, File(norm).resolveSibling(".${target.name}.msynch.tmp").path)
         if (parent != null && !parent.exists()) parent.mkdirs()
         return File(parent, ".${target.name}.msynch.tmp")
     }
@@ -169,9 +205,8 @@ object FolderIndexer {
 
     fun writeAtomically(rootDir: File, relativePath: String, bytes: ByteArray, mtimeMs: Long): File {
         val norm = normalizeRel(relativePath)
+        val tmp = tempFileFor(rootDir, norm)
         val target = File(rootDir, norm)
-        target.parentFile?.mkdirs()
-        val tmp = File(target.parentFile, ".${target.name}.msynch.tmp")
         tmp.writeBytes(bytes)
         tmp.setLastModified(mtimeMs)
         backupVersion(rootDir, norm)
@@ -186,7 +221,8 @@ object FolderIndexer {
     /** Copie l'ancienne version dans .msynch-versions/ avant remplacement, comme sur le Mac. */
     private fun backupVersion(rootDir: File, relativePath: String) {
         val source = File(rootDir, relativePath)
-        if (!source.isFile) return
+        // Un .msynch-versions remplacé par un lien ne doit pas emmener la copie hors du dossier
+        if (!source.isFile || Files.isSymbolicLink(File(rootDir, ".msynch-versions").toPath())) return
         val stamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH-mm-ss", java.util.Locale.US).format(java.util.Date())
         runCatching { source.copyTo(File(rootDir, ".msynch-versions/$relativePath.$stamp"), overwrite = true) }
     }

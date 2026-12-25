@@ -8,6 +8,50 @@ enum FolderIndexer {
         if relativePath.isEmpty || relativePath.hasPrefix("/") { return false }
         let parts = relativePath.split(separator: "/", omittingEmptySubsequences: false)
         return !parts.contains("..") && !parts.contains(".") && !parts.contains("")
+            && !relativePath.contains("\0")
+            && !parts.contains { $0.lowercased() == ".msynch-versions" }
+    }
+
+    static func rootExists(_ rootPath: String) -> Bool {
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: rootPath, isDirectory: &isDir) && isDir.boolValue
+    }
+
+    private static func canonical(_ path: String) -> String? {
+        guard let resolved = realpath(path, nil) else { return nil }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
+    private static func isInside(_ path: String, root: String) -> Bool {
+        guard let real = canonical(path), let realRoot = canonical(root) else { return false }
+        return real.hasPrefix(realRoot + "/")
+    }
+
+    /// Vrai si le chemin reste dans le dossier partagé, liens symboliques compris.
+    static func isContained(rootPath: String, relativePath: String) -> Bool {
+        guard isSafeRelativePath(relativePath), rootExists(rootPath), let root = canonical(rootPath) else { return false }
+        var current = root
+        for part in relativePath.split(separator: "/") {
+            current += "/" + part
+            var info = stat()
+            if lstat(current, &info) != 0 { return true } // le reste sera créé
+            if info.st_mode & S_IFMT == S_IFLNK {
+                guard let target = canonical(current), target == root || target.hasPrefix(root + "/") else { return false }
+                current = target
+            }
+        }
+        return true
+    }
+
+    private static func checkWritable(rootPath: String, relativePath: String) throws {
+        let name = (relativePath as NSString).lastPathComponent
+        let parent = (relativePath as NSString).deletingLastPathComponent
+        let temp = (parent as NSString).appendingPathComponent(".\(name).msynch.tmp")
+        guard isContained(rootPath: rootPath, relativePath: relativePath),
+              isContained(rootPath: rootPath, relativePath: temp) else {
+            throw NSError(domain: "mSYNCH.FolderIndexer", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid relative path"])
+        }
     }
 
     static func scanFolder(at rootPath: String, ignoreRaw: String, previous: [FileIndexEntry] = []) -> [FileIndexEntry] {
@@ -54,7 +98,9 @@ enum FolderIndexer {
 
                 let resolved = child.resolvingSymlinksInPath().standardizedFileURL
                 var isDirFlag: ObjCBool = false
-                guard fm.fileExists(atPath: resolved.path, isDirectory: &isDirFlag) else {
+                let isLink = (try? child.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true
+                guard !isLink || resolved.path == rootURL.path || isInside(resolved.path, root: rootURL.path),
+                      fm.fileExists(atPath: resolved.path, isDirectory: &isDirFlag) else {
                     continue
                 }
 
@@ -121,11 +167,14 @@ enum FolderIndexer {
     }
 
     static func resolveExistingFileURL(rootPath: String, relativePath: String) -> URL? {
-        guard isSafeRelativePath(relativePath) else { return nil }
+        guard isContained(rootPath: rootPath, relativePath: relativePath) else { return nil }
         let fm = FileManager.default
         let rootURL = URL(fileURLWithPath: rootPath)
         let direct = rootURL.appendingPathComponent(relativePath)
         if fm.fileExists(atPath: direct.path) { return direct }
+        // Les variantes NFC/NFD sont des chemins distincts : on les contrôle aussi.
+        guard isContained(rootPath: rootPath, relativePath: relativePath.precomposedStringWithCanonicalMapping),
+              isContained(rootPath: rootPath, relativePath: relativePath.decomposedStringWithCanonicalMapping) else { return nil }
         let nfc = rootURL.appendingPathComponent(relativePath.precomposedStringWithCanonicalMapping)
         if fm.fileExists(atPath: nfc.path) { return nfc }
         let nfd = rootURL.appendingPathComponent(relativePath.decomposedStringWithCanonicalMapping)
@@ -158,19 +207,22 @@ enum FolderIndexer {
     }
 
     static func ensureDirectory(at rootPath: String, relativePath: String) {
-        guard isSafeRelativePath(relativePath) else { return }
+        guard isContained(rootPath: rootPath, relativePath: relativePath) else { return }
         let dirURL = URL(fileURLWithPath: rootPath).appendingPathComponent(relativePath)
         try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
     }
 
     static func backupVersionIfNeeded(at rootPath: String, relativePath: String, keepVersions: Bool) {
-        guard keepVersions, isSafeRelativePath(relativePath) else { return }
+        guard keepVersions, isContained(rootPath: rootPath, relativePath: relativePath) else { return }
         let fm = FileManager.default
         let source = URL(fileURLWithPath: rootPath).appendingPathComponent(relativePath)
         guard fm.fileExists(atPath: source.path) else { return }
 
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
         let versionsDir = URL(fileURLWithPath: rootPath).appendingPathComponent(".msynch-versions", isDirectory: true)
+        // Un .msynch-versions remplacé par un lien ne doit pas emmener la copie hors du dossier.
+        var info = stat()
+        if lstat(versionsDir.path, &info) == 0, info.st_mode & S_IFMT == S_IFLNK { return }
         let dest = versionsDir.appendingPathComponent("\(relativePath).\(stamp)")
         try? fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? fm.copyItem(at: source, to: dest)
@@ -183,9 +235,7 @@ enum FolderIndexer {
         mtimeMs: Int64,
         keepVersions: Bool
     ) throws {
-        guard isSafeRelativePath(relativePath) else {
-            throw NSError(domain: "mSYNCH.FolderIndexer", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid relative path"])
-        }
+        try checkWritable(rootPath: rootPath, relativePath: relativePath)
         let fm = FileManager.default
         let targetURL = URL(fileURLWithPath: rootPath).appendingPathComponent(relativePath)
         try fm.createDirectory(at: targetURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -212,7 +262,7 @@ enum FolderIndexer {
         let stem = ns.deletingPathExtension
         let df = DateFormatter()
         df.dateFormat = "yyyyMMdd-HHmmss"
-        let safePeer = remoteDeviceName.replacingOccurrences(of: " ", with: "_")
+        let safePeer = remoteDeviceName.replacingOccurrences(of: "[ /:\\\\\\x00]", with: "_", options: .regularExpression)
         if ext.isEmpty {
             return "\(stem).sync-conflict-\(df.string(from: date))-\(safePeer)"
         }

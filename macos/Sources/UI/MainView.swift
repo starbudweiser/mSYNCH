@@ -509,6 +509,8 @@ struct MainView: View {
                             .foregroundColor(Theme.textMuted)
                             .lineLimit(1)
                     }
+                } else if folder.state == .error {
+                    PastelPill(text: L10n.t("folder.state.suspended"), bg: Theme.coralBg, fg: Theme.coralFg)
                 } else if folder.state == .scanning {
                     PastelPill(text: L10n.t("folder.state.scanning"), bg: Theme.lavBg, fg: Theme.lavFg)
                 } else {

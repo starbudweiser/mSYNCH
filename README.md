@@ -15,7 +15,7 @@ mSYNCH is a personal peer-to-peer folder synchronization application for macOS (
 ## Fonctions principales
 
 - Synchronisation directe sur réseau local (Bonjour / mDNS `_msynch._tcp`) ou via adresse IP / Tailscale (port TCP `22840`).
-- Protocole binaire `mSYNCH-Wire v1` partagé entre macOS (Swift) et Android (Kotlin), découpage en blocs de 128 Ko et vérification SHA-256 à chaque bloc.
+- Protocole binaire `mSYNCH-Wire v2` sur TLS 1.3, partagé entre macOS (Swift) et Android (Kotlin), découpage en blocs de 128 Ko et vérification SHA-256 à chaque bloc.
 - Appairage par QR Code généré sur le Mac et scanné depuis la tablette Android Huion X50.
 - Trois modes par dossier : Bidirectionnel, Envoi seul, Réception seule.
 - La version la plus récente l'emporte : une version plus ancienne n'écrase jamais un fichier. Les suppressions et les changements de nom ne sont pas transmis.
@@ -24,7 +24,13 @@ mSYNCH is a personal peer-to-peer folder synchronization application for macOS (
 
 ## Sécurité
 
-La liaison n'est pas chiffrée et les appareils ne sont pas authentifiés : tout appareil qui atteint le port `22840` et parle le protocole peut lire et modifier les dossiers synchronisés. À utiliser sur un réseau de confiance ou par Tailscale.
+- La liaison est chiffrée en TLS 1.3. Chaque appareil a sa propre clé P-256 et son certificat auto-signé, et les deux côtés doivent présenter le leur.
+- Seuls les appareils appairés sont acceptés. Un inconnu est refusé à la poignée de main, avant tout échange de dossiers ou de fichiers.
+- Le QR code porte l'empreinte du Mac et un jeton à usage unique, valable tant que la feuille d'appairage est ouverte.
+- Un appareil dissocié sur le Mac est refusé définitivement.
+- Un chemin reçu ne peut pas sortir du dossier partagé. Un dossier dont la racine a disparu est suspendu.
+
+Les deux appareils doivent exécuter une version avec cette liaison (protocole 2) : elle ne dialogue pas avec les versions publiées jusqu'à 1.0.3, et un appairage fait avec elles est à refaire une fois.
 
 ## Installation
 

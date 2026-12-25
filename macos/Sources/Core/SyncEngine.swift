@@ -23,6 +23,9 @@ final class SyncEngine: ObservableObject {
     let store: Store
     let identity: DeviceIdentity
     private var transport: P2PTransport?
+    private let trust = PeerTrust()
+    private(set) var revoked: [String] = []
+    private var expectedSources: [String: String] = [:] // key: folderId|path -> appareil attendu
     private var localIndexes: [String: [FileIndexEntry]] = [:]
     private var scanningFolders: Set<String> = []
     private var incomingBuffers: [String: [Int: Data]] = [:] // key: folderId|path
@@ -34,9 +37,9 @@ final class SyncEngine: ObservableObject {
     private var bytesOutWindow: Int64 = 0
     private let isDemoMode: Bool
 
-    init(demoMode: Bool = CommandLine.arguments.contains("--demo")) {
+    init(demoMode: Bool = CommandLine.arguments.contains("--demo"), store: Store = Store()) {
         self.isDemoMode = demoMode
-        self.store = Store()
+        self.store = store
         self.identity = DeviceIdentity(storageURL: store.identityURL)
 
         let loaded = store.load()
@@ -58,6 +61,8 @@ final class SyncEngine: ObservableObject {
         }
         self.conflicts = loaded.conflicts
         self.events = loaded.events
+        self.revoked = loaded.revoked ?? []
+        trust.update(peers: peers, revoked: revoked)
         self.isAllPaused = !loaded.folders.isEmpty && loaded.folders.allSatisfy(\.paused)
         self.localIndexes = store.loadIndexes()
 
@@ -220,11 +225,14 @@ final class SyncEngine: ObservableObject {
         transport?.stop()
         let t = P2PTransport(
             identity: identity,
+            trust: trust,
             deviceName: settings.deviceName,
             port: settings.port,
-            sharedFoldersProvider: { [weak self] in
+            sharedFoldersProvider: { [weak self] peerId in
                 guard let self else { return [] }
-                return self.folders.map { f in
+                // Lu depuis la file réseau : copie prise sur le fil principal.
+                let folders = DispatchQueue.main.sync { MainActor.assumeIsolated { self.folders } }
+                return folders.filter { Self.isShared($0, with: peerId) }.map { f in
                     WireSharedFolder(
                         id: f.id,
                         name: f.name,
@@ -241,7 +249,7 @@ final class SyncEngine: ObservableObject {
 
         for peer in peers {
             if let host = peer.staticHost, !host.isEmpty {
-                t.connect(host: host, port: peer.port)
+                t.connect(host: host, port: peer.port, expectedId: peer.id)
             }
         }
     }
@@ -272,8 +280,33 @@ final class SyncEngine: ObservableObject {
             folders: folders,
             peers: peers,
             conflicts: conflicts,
-            events: Array(events.prefix(200))
+            events: Array(events.prefix(200)),
+            revoked: revoked
         ))
+    }
+
+    /// Un dossier sans liste d'appareils est partagé avec tous les appareils autorisés.
+    nonisolated static func isShared(_ folder: SyncFolder, with peerId: String) -> Bool {
+        folder.peerIds.isEmpty || folder.peerIds.contains(peerId)
+    }
+
+    // MARK: - Appairage
+
+    func beginPairing() -> String {
+        trust.openPairing()
+    }
+
+    func endPairing() {
+        trust.closePairing()
+    }
+
+    /// Racine absente (disque débranché, dossier déplacé) : le dossier est suspendu, rien n'est créé ni écrit.
+    private func suspendIfRootMissing(_ index: Int) -> Bool {
+        guard !FolderIndexer.rootExists(folders[index].localPath) else { return false }
+        folders[index].state = .error
+        folders[index].activeFileName = nil
+        folders[index].errorMessage = folders[index].localPath
+        return true
     }
 
     func applySettings(_ newSettings: AppSettings) {
@@ -357,6 +390,8 @@ final class SyncEngine: ObservableObject {
         guard let idx = folders.firstIndex(where: { $0.id == id }) else { return }
         let folder = folders[idx]
         if folder.paused || scanningFolders.contains(id) { return }
+        if suspendIfRootMissing(idx) { return }
+        folders[idx].errorMessage = nil
         scanningFolders.insert(id)
         folders[idx].state = .scanning
 
@@ -372,6 +407,7 @@ final class SyncEngine: ObservableObject {
                 guard let self else { return }
                 self.scanningFolders.remove(id)
                 guard let i = self.folders.firstIndex(where: { $0.id == id }) else { return }
+                if self.suspendIfRootMissing(i) { return }
                 self.localIndexes[id] = entries
                 self.folders[i].fileCount = fileEntries.count
                 self.folders[i].totalBytes = totalBytes
@@ -432,35 +468,72 @@ final class SyncEngine: ObservableObject {
 
     // MARK: - Peers
 
-    func pairDevice(id: String, name: String, fingerprint: String, host: String?, port: Int, platform: String = "Android") {
+    func pairDevice(id: String, name: String, fingerprint: String, host: String?, port: Int, platform: String = "Android", token: String? = nil) {
         let cleanId = id.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard !cleanId.isEmpty else { return }
-        if let idx = peers.firstIndex(where: { $0.id == cleanId }) {
-            peers[idx].name = name.isEmpty ? cleanId : name
-            peers[idx].staticHost = host
-            peers[idx].port = port
-        } else {
-            let peer = PeerDevice(
-                id: cleanId,
-                name: name.isEmpty ? cleanId : name,
-                platform: platform,
-                fingerprint: fingerprint,
-                staticHost: host,
-                port: port
-            )
-            peers.append(peer)
-        }
-        persist()
+        let pin = fingerprint.count >= 32 ? fingerprint.lowercased() : ""
+        // Un appareil dissocié ne revient jamais.
+        guard PeerIdentity.isValidDeviceId(cleanId), cleanId != identity.deviceId,
+              !revoked.contains(cleanId), pin.isEmpty || !revoked.contains(pin) else { return }
+        enroll(id: cleanId, name: name.isEmpty ? cleanId : name, fingerprint: pin, host: host, port: port, platform: platform)
         if let h = host, !h.isEmpty {
-            transport?.connect(host: h, port: port)
+            transport?.connect(host: h, port: port, expectedId: cleanId, token: token)
         }
     }
 
-    func removePeer(id: String) {
-        peers.removeAll { $0.id == id }
-        for i in folders.indices {
-            folders[i].peerIds.removeAll { $0 == id }
+    private func enroll(id: String, name: String, fingerprint: String, host: String?, port: Int, platform: String) {
+        // Les fiches d'avant TLS ne peuvent plus se connecter : le nouvel appairage reprend leurs dossiers.
+        var legacy = peers.filter { $0.secured != true && $0.id != id && $0.platform == platform }
+        if legacy.contains(where: { $0.name == name }) {
+            legacy.removeAll { $0.name != name }
+        } else if legacy.count != 1 {
+            legacy = []
         }
+        for old in legacy {
+            for i in folders.indices where folders[i].peerIds.contains(old.id) {
+                folders[i].peerIds = folders[i].peerIds.filter { $0 != old.id && $0 != id } + [id]
+            }
+            peers.removeAll { $0.id == old.id }
+        }
+
+        if let idx = peers.firstIndex(where: { $0.id == id }) {
+            peers[idx].name = name
+            if let host, !host.isEmpty { peers[idx].staticHost = host }
+            peers[idx].port = port
+            if !fingerprint.isEmpty { peers[idx].fingerprint = fingerprint }
+            else if peers[idx].secured != true { peers[idx].fingerprint = "" }
+            peers[idx].secured = true
+        } else {
+            peers.append(PeerDevice(
+                id: id,
+                name: name,
+                platform: platform,
+                fingerprint: fingerprint,
+                staticHost: host,
+                port: port,
+                secured: true
+            ))
+        }
+        trust.update(peers: peers, revoked: revoked)
+        persist()
+    }
+
+    /// Dissociation définitive : l'identifiant et l'empreinte sont refusés à jamais.
+    func removePeer(id: String) {
+        if let peer = peers.first(where: { $0.id == id }) {
+            revoked.append(peer.id)
+            if peer.secured == true && peer.fingerprint.count >= 32 { revoked.append(peer.fingerprint) }
+        }
+        peers.removeAll { $0.id == id }
+        for i in folders.indices where folders[i].peerIds.contains(id) {
+            folders[i].peerIds.removeAll { $0 == id }
+            // Une liste devenue vide voudrait dire « tous les appareils » : on suspend le partage.
+            if folders[i].peerIds.isEmpty && !peers.isEmpty {
+                folders[i].paused = true
+                folders[i].state = .paused
+            }
+        }
+        trust.update(peers: peers, revoked: revoked)
+        transport?.disconnect(deviceId: id)
         persist()
     }
 
@@ -468,6 +541,7 @@ final class SyncEngine: ObservableObject {
 
     func resolveConflict(_ item: ConflictItem, keep: String) {
         let fm = FileManager.default
+        if let i = folders.firstIndex(where: { $0.id == item.folderId }), suspendIfRootMissing(i) { return }
         if keep == "local" {
             try? fm.removeItem(atPath: item.remotePath)
         } else if keep == "remote" {
@@ -529,25 +603,28 @@ extension SyncEngine: P2PTransportDelegate {
         }
     }
 
-    nonisolated func transportDidConnectPeer(deviceId: String, hello: WireHello, host: String) {
+    nonisolated func transportDidConnectPeer(deviceId: String, fingerprint: String, hello: WireHello, host: String, pairedAs: WirePair?) {
         Task { @MainActor in
-            if let idx = self.peers.firstIndex(where: { $0.id == deviceId }) {
-                self.peers[idx].isOnline = true
-                self.peers[idx].currentHost = "\(hello.platform) · LAN"
-                self.peers[idx].lastSeen = Date()
-            } else {
-                self.peers.append(PeerDevice(
+            guard !self.revoked.contains(deviceId) else { return }
+            if let pairedAs {
+                self.enroll(
                     id: deviceId,
-                    name: hello.deviceName,
-                    platform: hello.platform,
-                    fingerprint: hello.fingerprint,
-                    staticHost: nil,
+                    name: pairedAs.deviceName.isEmpty ? deviceId : pairedAs.deviceName,
+                    fingerprint: fingerprint,
+                    host: nil,
                     port: self.settings.port,
-                    isOnline: true,
-                    currentHost: "\(hello.platform) · LAN",
-                    lastSeen: Date()
-                ))
+                    platform: pairedAs.platform
+                )
             }
+            guard let idx = self.peers.firstIndex(where: { $0.id == deviceId }) else { return }
+            // Premier contact après une saisie de l'identifiant : l'empreinte complète est épinglée.
+            self.peers[idx].fingerprint = fingerprint
+            self.peers[idx].secured = true
+            self.peers[idx].isOnline = true
+            self.peers[idx].currentHost = "\(hello.platform) · LAN"
+            self.peers[idx].lastSeen = Date()
+            self.trust.update(peers: self.peers, revoked: self.revoked)
+            self.persist()
             // Push our folder list & indexes to newly connected peer
             self.transport?.broadcastHello()
             for f in self.folders where !f.paused {
@@ -573,16 +650,20 @@ extension SyncEngine: P2PTransportDelegate {
         Task { @MainActor in
             guard let fIdx = self.folders.firstIndex(where: { $0.id == index.folderId }),
                   !self.folders[fIdx].paused,
-                  self.folders[fIdx].mode != .sendOnly else {
+                  self.folders[fIdx].mode != .sendOnly,
+                  Self.isShared(self.folders[fIdx], with: deviceId),
+                  !self.suspendIfRootMissing(fIdx) else {
                 return
             }
+            let ignored = IgnoreRules(raw: self.folders[fIdx].ignorePatterns)
             let localMap = Dictionary(
                 (self.localIndexes[index.folderId] ?? []).map { ($0.relativePath.precomposedStringWithCanonicalMapping, $0) },
                 uniquingKeysWith: { _, latest in latest }
             )
 
             for remoteEntry in index.entries where !remoteEntry.deleted {
-                guard FolderIndexer.isSafeRelativePath(remoteEntry.relativePath) else { continue }
+                guard FolderIndexer.isContained(rootPath: self.folders[fIdx].localPath, relativePath: remoteEntry.relativePath),
+                      !ignored.shouldIgnore(relativePath: remoteEntry.relativePath) else { continue }
                 let normRel = remoteEntry.relativePath.precomposedStringWithCanonicalMapping
                 if remoteEntry.isDir {
                     FolderIndexer.ensureDirectory(at: self.folders[fIdx].localPath, relativePath: normRel)
@@ -603,6 +684,7 @@ extension SyncEngine: P2PTransportDelegate {
                 }
                 let key = "\(index.folderId)|\(normRel)"
                 self.expectedEntries[key] = remoteEntry
+                self.expectedSources[key] = deviceId
                 self.incomingBuffers[key] = [:]
                 self.folders[fIdx].state = .syncing
                 self.folders[fIdx].activeFileName = URL(fileURLWithPath: normRel).lastPathComponent
@@ -640,7 +722,9 @@ extension SyncEngine: P2PTransportDelegate {
             guard let self,
                   let folder = self.folders.first(where: { $0.id == req.folderId }),
                   !folder.paused,
-                  folder.mode != .receiveOnly else {
+                  folder.mode != .receiveOnly,
+                  Self.isShared(folder, with: deviceId),
+                  !IgnoreRules(raw: folder.ignorePatterns).shouldIgnore(relativePath: req.relativePath) else {
                 return
             }
             let rootPath = folder.localPath
@@ -668,7 +752,11 @@ extension SyncEngine: P2PTransportDelegate {
             let normRel = block.relativePath.precomposedStringWithCanonicalMapping
             let key = "\(block.folderId)|\(normRel)"
             guard let entry = self.expectedEntries[key],
+                  self.expectedSources[key] == deviceId,
                   let fIdx = self.folders.firstIndex(where: { $0.id == block.folderId }),
+                  Self.isShared(self.folders[fIdx], with: deviceId),
+                  !self.suspendIfRootMissing(fIdx),
+                  block.blockIndex >= 0, block.blockIndex < entry.blockHashes.count,
                   let rawData = Data(base64Encoded: block.dataBase64) else {
                 return
             }

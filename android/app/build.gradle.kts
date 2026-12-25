@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "fr.stephan.msynch"
-        minSdk = 26
+        minSdk = 29 // TLS 1.3
         targetSdk = 35
         versionCode = 3
         versionName = "1.0.2"
@@ -51,4 +51,5 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    testImplementation("junit:junit:4.13.2")
 }

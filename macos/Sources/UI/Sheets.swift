@@ -9,9 +9,10 @@ struct PairingSheet: View {
     @State private var remoteName: String = "Huion X50"
     @State private var remoteHost: String = ""
     @State private var copied: Bool = false
+    @State private var token: String? = nil
 
     private var uri: String {
-        engine.identity.pairingURI(deviceName: engine.settings.deviceName, port: engine.settings.port)
+        engine.identity.pairingURI(deviceName: engine.settings.deviceName, port: engine.settings.port, token: token)
     }
 
     var body: some View {
@@ -141,7 +142,8 @@ struct PairingSheet: View {
                         name: finalName,
                         fingerprint: parsed?.fingerprint ?? "",
                         host: finalHost,
-                        port: finalPort
+                        port: finalPort,
+                        token: parsed?.token
                     )
                     dismiss()
                 } label: {
@@ -158,6 +160,9 @@ struct PairingSheet: View {
         }
         .padding(24)
         .frame(width: 640)
+        // Le jeton du QR code ne vaut que tant que la feuille est ouverte.
+        .onAppear { token = engine.beginPairing() }
+        .onDisappear { engine.endPairing() }
     }
 }
 

@@ -26,7 +26,7 @@ class SyncService : Service() {
         startForeground(1001, notification)
 
         if (sharedEngine == null) {
-            val id = DeviceIdentity(applicationContext)
+            val id = DeviceIdentity()
             sharedEngine = P2PClientServer(applicationContext, id).also { it.start() }
         }
     }

@@ -16,17 +16,17 @@ d.add(title(("Installation", "Setup"), ("Sur le Mac et la tablette", "On the Mac
               "<b>Mac.</b> Open mSYNCH and allow local network access. The menu bar icon opens the window; a right-click opens the menu."),
              ("<b>Tablette.</b> Ouvrez le fichier mSYNCH-HuionX50.apk, autorisez l'installation, puis touchez Autoriser le stockage.",
               "<b>Tablet.</b> Open the mSYNCH-HuionX50.apk file, allow the install, then tap Allow storage access."),
-             ("<b>Appairer.</b> Sur le Mac, Appairer QR. Sur la tablette, Scanner QR.",
-              "<b>Pair.</b> On the Mac, Pair QR. On the tablet, Scan QR."),
-             ("<b>Sans caméra.</b> Onglet Appareils de la tablette, Saisir IP / ID : recopiez l'identifiant et l'adresse IP du Mac (port 22840).",
-              "<b>No camera.</b> Tablet's Devices tab, Enter IP / ID: type the Mac's ID and IP address (port 22840).")]) +
-      note(("<b>Sécurité.</b> La liaison n'est ni chiffrée ni authentifiée. Tout appareil qui atteint le port 22840 et parle le protocole peut lire et modifier les dossiers synchronisés. Restez chez vous ou passez par Tailscale.",
-            "<b>Security.</b> The link is neither encrypted nor authenticated. Any device that reaches port 22840 and speaks the protocol can read and change the synced folders. Stay on your home network or use Tailscale.")),
+             ("<b>Appairer.</b> Sur le Mac, Appairer QR. Sur la tablette, Scanner QR. Laissez le code affiché jusqu'à « En ligne ».",
+              "<b>Pair.</b> On the Mac, Pair QR. On the tablet, Scan QR. Keep the code up until it says “Online”."),
+             ("<b>Sans caméra.</b> Onglet Appareils de la tablette, Saisir IP / ID : recopiez l'identifiant et l'adresse IP du Mac, puis saisissez celui de la tablette sur le Mac.",
+              "<b>No camera.</b> Tablet's Devices tab, Enter IP / ID: type the Mac's ID and IP address, then enter the tablet's ID on the Mac.")]) +
+      note(("<b>Sécurité.</b> Liaison chiffrée (TLS 1.3), certificats vérifiés des deux côtés, appareils inconnus refusés avant tout échange. Les versions publiées jusqu'à 1.0.3 ne l'ont pas : mettez les deux à jour et scannez à nouveau.",
+            "<b>Security.</b> Encrypted link (TLS 1.3), certificates checked on both sides, unknown devices refused before any exchange. Releases up to 1.0.3 lack this: update both and scan again.")),
       ("Installation", "Setup"))
 
 d.add(title(("Appareils", "Devices"), ("Qui est en ligne", "Who is online")) +
-      shot("appareils", ("Dissocier retire un appareil de la liste ; il y revient s'il se reconnecte. Données de démonstration.",
-                         "Unpair removes a device from the list; it comes back if it reconnects. Demo data.")),
+      shot("appareils", ("Dissocier refuse l'appareil définitivement. Données de démonstration.",
+                         "Unpair refuses the device for good. Demo data.")),
       ("Appareils", "Devices"))
 
 # 2

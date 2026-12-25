@@ -12,16 +12,16 @@ d.opener("1", ("Pourquoi mSYNCH", "Why mSYNCH"),
          "pourquoi.jpg", ("Présentation", "Overview"))
 
 d.add(title(("Présentation", "Overview"), ("Ce que fait mSYNCH", "What mSYNCH does")) +
-      cards([("Liaison directe", "Le Mac et la tablette se parlent sur le Wi-Fi local, ou à distance par Tailscale. Aucun serveur ne reçoit vos fichiers.",
-              "Direct link", "The Mac and the tablet talk over local Wi-Fi, or remotely through Tailscale. No server receives your files."),
+      cards([("Liaison directe et chiffrée", "Le Mac et la tablette se parlent en TLS 1.3, sur le Wi-Fi local ou à distance par Tailscale. Aucun serveur ne reçoit vos fichiers.",
+              "Direct, encrypted link", "The Mac and the tablet talk over TLS 1.3, on local Wi-Fi or remotely through Tailscale. No server receives your files."),
              ("Trois modes par dossier", "Bidirectionnel, envoi seul ou réception seule, au choix pour chaque dossier.",
               "Three modes per folder", "Bidirectional, send only or receive only, chosen folder by folder."),
              ("Ancienne version gardée", "Avant de remplacer un fichier, mSYNCH copie l'ancien dans .msynch-versions. Une version plus ancienne n'écrase jamais un fichier.",
               "Old version kept", "Before replacing a file, mSYNCH copies the old one into .msynch-versions. An older version never overwrites a file."),
              ("Appairage par QR code", "Le Mac affiche un code, la tablette le scanne. La saisie à la main reste possible.",
               "QR code pairing", "The Mac shows a code and the tablet scans it. Typing the details by hand works too.")]) +
-      note(("<b>Réseau de confiance seulement.</b> La liaison n'est pas chiffrée et l'identité des appareils n'est pas vérifiée. Sur un Wi-Fi public, quittez mSYNCH.",
-            "<b>Trusted networks only.</b> The link is not encrypted and devices are not authenticated. On public Wi-Fi, quit mSYNCH.")),
+      note(("<b>Appareils appairés seulement.</b> Chaque appareil a son certificat. Un inconnu est refusé avant tout échange, et un appareil dissocié l'est définitivement.",
+            "<b>Paired devices only.</b> Each device has its own certificate. A stranger is refused before any exchange, and an unpaired device is refused for good.")),
       ("Présentation", "Overview"))
 
 d.add(title(("Atelier", "Workspace"), ("La fenêtre principale", "The main window")) +
@@ -53,11 +53,11 @@ d.add(title(("En bref", "At a glance"), ("Fiche technique", "Facts and limits"))
       table((["Sujet", "Détail"], ["Topic", "Detail"]),
             [(["Version", "1.0.2, licence MIT"], ["Version", "1.0.2, MIT license"]),
              (["Mac", "puce Apple, macOS 14 ou plus"], ["Mac", "Apple silicon, macOS 14 or later"]),
-             (["Tablette", "Android 8 ou plus, conçu pour la Huion X50"], ["Tablet", "Android 8 or later, built for the Huion X50"]),
-             (["Réseau", "TCP, port 22840, découverte Bonjour"], ["Network", "TCP, port 22840, Bonjour discovery"]),
+             (["Tablette", "Android 10 ou plus, conçu pour la Huion X50"], ["Tablet", "Android 10 or later, built for the Huion X50"]),
+             (["Réseau", "TLS 1.3, port 22840, découverte Bonjour"], ["Network", "TLS 1.3, port 22840, Bonjour discovery"]),
              (["Langues", "français, anglais, espagnol, italien"], ["Languages", "French, English, Spanish, Italian"])]) +
       h3(("Ce que mSYNCH ne fait pas", "What mSYNCH does not do")) +
-      bullets([("Il ne chiffre pas la liaison et n'authentifie pas les appareils.", "It does not encrypt the link or authenticate devices."),
+      bullets([("Il ne chiffre pas les fichiers enregistrés sur les appareils.", "It does not encrypt the files stored on the devices."),
                ("Il ne transmet ni les suppressions ni les changements de nom.", "It does not transmit deletions or renames."),
                ("Il ne vide jamais la corbeille de versions.", "It never empties the version trash.")]),
       ("En bref", "At a glance"))

@@ -3,7 +3,8 @@ import Network
 
 protocol P2PTransportDelegate: AnyObject {
     func transportDidDiscoverPeers(_ peers: [DiscoveredPeer])
-    func transportDidConnectPeer(deviceId: String, hello: WireHello, host: String)
+    /// Pair authentifié. `pairedAs` n'est renseigné que s'il vient d'être appairé par le jeton du QR code.
+    func transportDidConnectPeer(deviceId: String, fingerprint: String, hello: WireHello, host: String, pairedAs: WirePair?)
     func transportDidDisconnectPeer(deviceId: String)
     func transportDidReceiveIndex(from deviceId: String, index: WireIndex)
     func transportDidReceiveBlockRequest(from deviceId: String, req: WireReqBlock)
@@ -11,27 +12,53 @@ protocol P2PTransportDelegate: AnyObject {
     func transportDidRecordBytes(inbound: Int64, outbound: Int64)
 }
 
+/// Liaison TLS 1.3 à authentification mutuelle. Aucune donnée n'est échangée avec un pair hors liste.
 final class P2PTransport {
     weak var delegate: P2PTransportDelegate?
+
+    private final class Session {
+        let connection: NWConnection
+        let expectedId: String?
+        var token: String?
+        var fingerprint = ""
+        var deviceId = ""
+        var authorized = false
+        var announced = false
+        var pairedAs: WirePair?
+
+        init(_ connection: NWConnection, expectedId: String?, token: String?) {
+            self.connection = connection
+            self.expectedId = expectedId
+            self.token = token
+        }
+    }
+
+    private static let maxSessions = 32
+    private static let maxPairFrame = 4096
+    private static let handshakeTimeout: TimeInterval = 10
 
     private let queue = DispatchQueue(label: "fr.stephan.msynch.p2p", qos: .userInitiated)
     private var listener: NWListener?
     private var browser: NWBrowser?
-    private var connections: [String: NWConnection] = [:] // keyed by remote deviceId
-    private var pendingConnections: [ObjectIdentifier: NWConnection] = [:]
+    private var sessions: [ObjectIdentifier: Session] = [:]
 
     private let identity: DeviceIdentity
+    private let tlsIdentity: sec_identity_t?
+    private let trust: PeerTrust
     private var deviceName: String
     private var port: UInt16
-    private var sharedFoldersProvider: () -> [WireSharedFolder]
+    private var sharedFoldersProvider: (String) -> [WireSharedFolder]
 
     init(
         identity: DeviceIdentity,
+        trust: PeerTrust,
         deviceName: String,
         port: Int,
-        sharedFoldersProvider: @escaping () -> [WireSharedFolder]
+        sharedFoldersProvider: @escaping (String) -> [WireSharedFolder]
     ) {
         self.identity = identity
+        self.tlsIdentity = PeerTLS.identity(for: identity)
+        self.trust = trust
         self.deviceName = deviceName
         self.port = UInt16(clamping: port)
         self.sharedFoldersProvider = sharedFoldersProvider
@@ -51,16 +78,17 @@ final class P2PTransport {
         browser?.cancel()
         browser = nil
         queue.async { [weak self] in
-            self?.connections.values.forEach { $0.cancel() }
-            self?.connections.removeAll()
-            self?.pendingConnections.values.forEach { $0.cancel() }
-            self?.pendingConnections.removeAll()
+            self?.sessions.values.forEach { $0.connection.cancel() }
+            self?.sessions.removeAll()
         }
     }
 
     private func startListener(enableBonjour: Bool) {
-        guard let nwPort = NWEndpoint.Port(rawValue: port) else { return }
-        let params = NWParameters.tcp
+        guard let nwPort = NWEndpoint.Port(rawValue: port), let tlsIdentity else { return }
+        let trust = self.trust
+        let params = PeerTLS.parameters(identity: tlsIdentity, queue: queue) { fp in
+            trust.evaluate(fingerprint: fp) != .refused
+        }
         params.allowLocalEndpointReuse = true
 
         guard let l = try? NWListener(using: params, on: nwPort) else { return }
@@ -74,7 +102,8 @@ final class P2PTransport {
         }
 
         l.newConnectionHandler = { [weak self] conn in
-            self?.acceptConnection(conn)
+            guard let self, self.sessions.count < Self.maxSessions else { return conn.cancel() }
+            self.run(Session(conn, expectedId: nil, token: nil))
         }
         l.start(queue: queue)
         self.listener = l
@@ -113,39 +142,101 @@ final class P2PTransport {
         self.browser = b
     }
 
-    func connect(host: String, port: Int) {
-        guard let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { return }
-        let conn = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: .tcp)
-        acceptConnection(conn)
+    func connect(host: String, port: Int, expectedId: String, token: String? = nil) {
+        guard let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)), let tlsIdentity else { return }
+        let trust = self.trust
+        let params = PeerTLS.parameters(identity: tlsIdentity, queue: queue) { fp in
+            trust.evaluate(fingerprint: fp) == .authorized(deviceId: expectedId)
+        }
+        let conn = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: params)
+        queue.async { [weak self] in
+            self?.run(Session(conn, expectedId: expectedId, token: token))
+        }
     }
 
-    private func acceptConnection(_ conn: NWConnection) {
+    /// Coupe immédiatement toutes les connexions d'un appareil (dissociation).
+    func disconnect(deviceId: String) {
+        queue.async { [weak self] in
+            self?.sessions.values.filter { $0.deviceId == deviceId }.forEach { $0.connection.cancel() }
+        }
+    }
+
+    private func run(_ session: Session) {
+        let conn = session.connection
         let key = ObjectIdentifier(conn)
-        pendingConnections[key] = conn
+        sessions[key] = session
 
         conn.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
             switch state {
             case .ready:
-                self.sendHello(on: conn)
-                self.receiveNextFrame(on: conn, remoteDeviceId: nil)
-            case .failed, .cancelled:
-                self.pendingConnections.removeValue(forKey: key)
-                if let entry = self.connections.first(where: { $0.value === conn }) {
-                    self.connections.removeValue(forKey: entry.key)
-                    DispatchQueue.main.async {
-                        self.delegate?.transportDidDisconnectPeer(deviceId: entry.key)
-                    }
-                }
+                self.handshakeDone(session)
+            case .waiting, .failed:
+                conn.cancel()
+            case .cancelled:
+                self.close(key)
             default:
                 break
             }
         }
         conn.start(queue: queue)
+        queue.asyncAfter(deadline: .now() + Self.handshakeTimeout) { [weak session] in
+            guard let session, !session.authorized else { return }
+            session.connection.cancel()
+        }
     }
 
-    private func sendHello(on conn: NWConnection) {
-        let shared = sharedFoldersProvider()
+    private func close(_ key: ObjectIdentifier) {
+        guard let session = sessions.removeValue(forKey: key), session.announced else { return }
+        let id = session.deviceId
+        if !sessions.values.contains(where: { $0.announced && $0.deviceId == id }) {
+            DispatchQueue.main.async {
+                self.delegate?.transportDidDisconnectPeer(deviceId: id)
+            }
+        }
+    }
+
+    private func handshakeDone(_ session: Session) {
+        let conn = session.connection
+        guard let metadata = conn.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata else {
+            return conn.cancel()
+        }
+        var fingerprint: String?
+        sec_protocol_metadata_access_peer_certificate_chain(metadata.securityProtocolMetadata) { certificate in
+            if fingerprint == nil {
+                fingerprint = PeerIdentity.fingerprint(certificate: sec_certificate_copy_ref(certificate).takeRetainedValue())
+            }
+        }
+        guard let fingerprint else { return conn.cancel() }
+        session.fingerprint = fingerprint
+
+        switch trust.evaluate(fingerprint: fingerprint) {
+        case .authorized(let id):
+            guard session.expectedId == nil || session.expectedId == id else { return conn.cancel() }
+            session.deviceId = id
+            session.authorized = true
+            // Côté appelant, le jeton prouve à l'autre appareil que son QR code a été lu.
+            if let token = session.token {
+                send(.pair, WirePair(token: token, deviceName: deviceName, platform: "macOS"), on: session)
+            }
+            sendHello(on: session)
+        case .candidate(let id):
+            guard session.expectedId == nil else { return conn.cancel() }
+            session.deviceId = id // rien n'est envoyé avant le jeton
+        case .refused:
+            return conn.cancel()
+        }
+        receiveNextFrame(on: session)
+    }
+
+    private func send<T: Encodable>(_ type: WireMessageType, _ payload: T, on session: Session) {
+        if let frame = try? WireProtocol.encodeFrame(type: type, payload: payload) {
+            sendRaw(frame, on: session.connection)
+        }
+    }
+
+    private func sendHello(on session: Session) {
+        let shared = sharedFoldersProvider(session.deviceId)
         let hello = WireHello(
             protocolVersion: WireProtocol.currentVersion,
             deviceId: identity.deviceId,
@@ -155,27 +246,27 @@ final class P2PTransport {
             sharedFolderIds: shared.map(\.id),
             sharedFolders: shared
         )
-        if let frame = try? WireProtocol.encodeFrame(type: .hello, payload: hello) {
-            sendRaw(frame, on: conn)
-        }
+        send(.hello, hello, on: session)
     }
 
+    /// Le fournisseur de dossiers lit l'état du moteur : appelé depuis le fil principal.
     func broadcastHello() {
         queue.async { [weak self] in
             guard let self else { return }
-            for conn in self.connections.values {
-                self.sendHello(on: conn)
+            for session in self.sessions.values where session.authorized {
+                self.sendHello(on: session)
             }
         }
     }
 
     func send<T: Encodable>(to deviceId: String, type: WireMessageType, payload: T) {
         queue.async { [weak self] in
-            guard let conn = self?.connections[deviceId],
-                  let frame = try? WireProtocol.encodeFrame(type: type, payload: payload) else {
+            guard let self,
+                  let session = self.sessions.values.first(where: { $0.announced && $0.deviceId == deviceId }),
+                  self.trust.evaluate(fingerprint: session.fingerprint) == .authorized(deviceId: deviceId) else {
                 return
             }
-            self?.sendRaw(frame, on: conn)
+            self.send(type, payload, on: session)
         }
     }
 
@@ -190,14 +281,16 @@ final class P2PTransport {
         })
     }
 
-    private func receiveNextFrame(on conn: NWConnection, remoteDeviceId: String?) {
+    private func receiveNextFrame(on session: Session) {
+        let conn = session.connection
         conn.receive(minimumIncompleteLength: 4, maximumLength: 4) { [weak self] headerData, _, isComplete, err in
             guard let self else { return }
             if err != nil || isComplete || headerData == nil {
                 conn.cancel()
                 return
             }
-            guard let bodyLen = WireProtocol.decodeHeader(headerData!) else {
+            guard let bodyLen = WireProtocol.decodeHeader(headerData!),
+                  session.authorized || bodyLen <= Self.maxPairFrame else {
                 conn.cancel()
                 return
             }
@@ -208,55 +301,72 @@ final class P2PTransport {
                     return
                 }
                 let raw = bodyData!
-                let typeByte = raw[raw.startIndex]
-                let payload = raw.dropFirst()
-                var currentId = remoteDeviceId
+                let type = WireMessageType(rawValue: raw[raw.startIndex])
+                let payload = Data(raw.dropFirst())
 
+                if !session.authorized {
+                    guard type == .pair,
+                          let pair = try? JSONDecoder().decode(WirePair.self, from: payload),
+                          case .candidate = self.trust.evaluate(fingerprint: session.fingerprint),
+                          self.trust.consume(token: pair.token) else {
+                        conn.cancel()
+                        return
+                    }
+                    self.trust.allow(deviceId: session.deviceId, fingerprint: session.fingerprint)
+                    session.authorized = true
+                    session.pairedAs = pair
+                    self.sendHello(on: session)
+                    return self.receiveNextFrame(on: session)
+                }
+
+                // La liste peut avoir changé depuis la poignée de main.
+                guard self.trust.evaluate(fingerprint: session.fingerprint) == .authorized(deviceId: session.deviceId) else {
+                    conn.cancel()
+                    return
+                }
                 DispatchQueue.main.async {
                     self.delegate?.transportDidRecordBytes(inbound: Int64(4 + raw.count), outbound: 0)
                 }
-
-                if let msgType = WireMessageType(rawValue: typeByte) {
-                    switch msgType {
-                    case .hello:
-                        if let hello = try? JSONDecoder().decode(WireHello.self, from: payload) {
-                            currentId = hello.deviceId
-                            self.pendingConnections.removeValue(forKey: ObjectIdentifier(conn))
-                            self.connections[hello.deviceId] = conn
-                            let hostDesc = "\(conn.endpoint)"
-                            DispatchQueue.main.async {
-                                self.delegate?.transportDidConnectPeer(deviceId: hello.deviceId, hello: hello, host: hostDesc)
-                            }
-                        }
-                    case .index:
-                        if let id = currentId,
-                           let idx = try? JSONDecoder().decode(WireIndex.self, from: payload) {
-                            DispatchQueue.main.async {
-                                self.delegate?.transportDidReceiveIndex(from: id, index: idx)
-                            }
-                        }
-                    case .reqBlock:
-                        if let id = currentId,
-                           let req = try? JSONDecoder().decode(WireReqBlock.self, from: payload) {
-                            DispatchQueue.main.async {
-                                self.delegate?.transportDidReceiveBlockRequest(from: id, req: req)
-                            }
-                        }
-                    case .blockData:
-                        if let id = currentId,
-                           let blk = try? JSONDecoder().decode(WireBlockData.self, from: payload) {
-                            DispatchQueue.main.async {
-                                self.delegate?.transportDidReceiveBlockData(from: id, block: blk)
-                            }
-                        }
-                    case .ping:
-                        self.sendRaw(WireProtocol.encodeSimple(type: .pong), on: conn)
-                    case .pong:
-                        break
-                    }
+                if let type {
+                    self.handle(type, payload, from: session)
                 }
-                self.receiveNextFrame(on: conn, remoteDeviceId: currentId)
+                self.receiveNextFrame(on: session)
             }
+        }
+    }
+
+    private func handle(_ type: WireMessageType, _ payload: Data, from session: Session) {
+        let id = session.deviceId
+        switch type {
+        case .hello:
+            guard let hello = try? JSONDecoder().decode(WireHello.self, from: payload), hello.deviceId == id else {
+                return session.connection.cancel()
+            }
+            session.announced = true
+            let host = "\(session.connection.endpoint)"
+            let fingerprint = session.fingerprint
+            let paired = session.pairedAs
+            session.pairedAs = nil
+            session.token = nil
+            DispatchQueue.main.async {
+                self.delegate?.transportDidConnectPeer(deviceId: id, fingerprint: fingerprint, hello: hello, host: host, pairedAs: paired)
+            }
+        case .index:
+            if session.announced, let index = try? JSONDecoder().decode(WireIndex.self, from: payload) {
+                DispatchQueue.main.async { self.delegate?.transportDidReceiveIndex(from: id, index: index) }
+            }
+        case .reqBlock:
+            if session.announced, let req = try? JSONDecoder().decode(WireReqBlock.self, from: payload) {
+                DispatchQueue.main.async { self.delegate?.transportDidReceiveBlockRequest(from: id, req: req) }
+            }
+        case .blockData:
+            if session.announced, let block = try? JSONDecoder().decode(WireBlockData.self, from: payload) {
+                DispatchQueue.main.async { self.delegate?.transportDidReceiveBlockData(from: id, block: block) }
+            }
+        case .ping:
+            sendRaw(WireProtocol.encodeSimple(type: .pong), on: session.connection)
+        case .pong, .pair:
+            break
         }
     }
 }

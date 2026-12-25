@@ -7,6 +7,7 @@ enum WireMessageType: UInt8 {
     case blockData = 0x04
     case ping = 0x05
     case pong = 0x06
+    case pair = 0x07
 }
 
 struct WireSharedFolder: Codable, Equatable {
@@ -25,6 +26,13 @@ struct WireHello: Codable, Equatable {
     let fingerprint: String
     let sharedFolderIds: [String]
     let sharedFolders: [WireSharedFolder]?
+}
+
+/// Première trame d'un appareil qui vient de scanner le QR code.
+struct WirePair: Codable, Equatable {
+    let token: String
+    let deviceName: String
+    let platform: String
 }
 
 struct WireIndex: Codable, Equatable {
@@ -47,7 +55,7 @@ struct WireBlockData: Codable, Equatable {
 }
 
 enum WireProtocol {
-    static let currentVersion = 1
+    static let currentVersion = 2
     static let maxFrameSize = 16 * 1024 * 1024 // 16 MiB
 
     static func encodeFrame<T: Encodable>(type: WireMessageType, payload: T) throws -> Data {

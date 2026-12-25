@@ -6,6 +6,8 @@ struct PersistedState: Codable {
     var peers: [PeerDevice]
     var conflicts: [ConflictItem]
     var events: [TransferEvent]
+    /// Identifiants et empreintes des appareils dissociés, refusés définitivement.
+    var revoked: [String]? = nil
 }
 
 final class Store: Sendable {
@@ -14,10 +16,10 @@ final class Store: Sendable {
     private let indexesURL: URL
     let identityURL: URL
 
-    init(isDevBuild: Bool = Store.detectDevBuild()) {
+    init(isDevBuild: Bool = Store.detectDevBuild(), directory: URL? = nil) {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         let dirName = isDevBuild ? "mSYNCH.dev" : "mSYNCH"
-        self.baseDir = appSupport.appendingPathComponent(dirName, isDirectory: true)
+        self.baseDir = directory ?? appSupport.appendingPathComponent(dirName, isDirectory: true)
         self.stateURL = baseDir.appendingPathComponent("state.json")
         self.indexesURL = baseDir.appendingPathComponent("indexes.json")
         self.identityURL = baseDir.appendingPathComponent("identity.json")
