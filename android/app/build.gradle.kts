@@ -12,8 +12,8 @@ android {
         applicationId = "fr.stephan.msynch"
         minSdk = 29 // TLS 1.3
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.4"
     }
 
     buildTypes {
