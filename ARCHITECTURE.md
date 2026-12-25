@@ -88,7 +88,7 @@ Symétrique entre Swift (`Network.framework`) et Kotlin (`SSLSocket`).
    - QR : `msynch://pair?id=…&fp=<64 hex>&name=…&host=…&port=22840&token=<32 hex>`.
    - La tablette épingle `fp`, se connecte et envoie `PAIR {token, deviceName, platform}`. Le Mac n'accepte un certificat inconnu que si la feuille d'appairage est ouverte, limite sa première trame à 4 Ko, n'envoie rien avant le bon jeton, puis épingle l'empreinte. Le jeton sert une fois et expire à la fermeture de la feuille ou après 10 minutes.
    - Saisie manuelle : l'identifiant tapé (60 bits de l'empreinte) sert d'épinglage, des deux côtés. L'empreinte complète est retenue au premier contact.
-   - Dissociation : identifiant et empreinte rejoignent la liste `revoked`, sans retour possible.
+   - Dissociation (Mac, ou onglet Appareils de la tablette après confirmation) : identifiant et empreinte rejoignent la liste `revoked`, sans retour possible.
 4. **Découverte :** Bonjour sur macOS, NSD sur Android. L'annonce n'est pas authentifiée ; elle ne sert qu'à trouver l'adresse. La tablette ne contacte que les appareils déjà appairés.
 5. **Trames (Big-Endian) :** `[4 octets longueur][1 octet type][payload JSON]`
    - `0x01 HELLO`, `0x02 INDEX`, `0x03 REQ_BLOCK`, `0x04 BLOCK_DATA` (blocs de 128 Ko vérifiés par SHA-256), `0x05 PING`, `0x06 PONG`, `0x07 PAIR`.

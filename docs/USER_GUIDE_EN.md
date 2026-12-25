@@ -71,7 +71,7 @@ Before replacing a file, mSYNCH copies the old version into the `.msynch-version
 
 **Activity log** lists the files received by the Mac, and **Clear history** empties it. The tablet shows what it received under **Transfers**.
 
-**Paired devices** shows who is online. **Unpair** cuts the link and refuses that device for good, even with a new QR code. To link it again you have to clear the app's data on the tablet, which gives it a new identity and makes it forget its folders. A folder that was shared only with the removed device is paused.
+**Paired devices** shows who is online. **Unpair** cuts the link and refuses that device for good, even with a new QR code. The tablet has the same button in its **Devices** tab, with a confirmation, to refuse a Mac. Either way, to link the two devices again you have to clear the app's data on the tablet, which gives it a new identity and makes it forget its folders. A folder that was shared only with the removed device is paused.
 
 ## Mac settings
 

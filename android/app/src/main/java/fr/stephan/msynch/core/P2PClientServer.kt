@@ -257,7 +257,7 @@ class P2PClientServer(
         if (host.isNotBlank()) connectToPeer(host, uri.port, id)
     }
 
-    /** Dissociation définitive. Pas encore de bouton dans l'interface. */
+    /** Dissociation définitive, appelée après confirmation. */
     fun unpair(peerId: String) {
         val peer = _peers.value.firstOrNull { it.id == peerId }
         revoked.add(peerId)
@@ -267,8 +267,10 @@ class P2PClientServer(
         _peers.value = _peers.value.filterNot { it.id == peerId }
         savePeers(_peers.value)
         _remoteOffers.value = _remoteOffers.value.filterNot { it.peerId == peerId }
+        pendingRemoteIndexes.values.forEach { chunks -> synchronized(chunks) { chunks.removeAll { it.first == peerId } } }
         outputs.remove(peerId)
-        sockets.remove(peerId)?.let { runCatching { it.close() } }
+        // Fermer TLS écrit sur le réseau : interdit sur le fil de l'interface
+        sockets.remove(peerId)?.let { socket -> scope.launch { runCatching { socket.close() } } }
     }
 
     private fun localized(fr: String, en: String, es: String, it: String): String =

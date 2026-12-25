@@ -25,8 +25,8 @@ d.add(title(("Installation", "Setup"), ("Sur le Mac et la tablette", "On the Mac
       ("Installation", "Setup"))
 
 d.add(title(("Appareils", "Devices"), ("Qui est en ligne", "Who is online")) +
-      shot("appareils", ("Dissocier refuse l'appareil définitivement. Données de démonstration.",
-                         "Unpair refuses the device for good. Demo data.")),
+      shot("appareils", ("Dissocier, sur le Mac ou dans l'onglet Appareils de la tablette, refuse l'autre appareil définitivement. Données de démonstration.",
+                         "Unpair, on the Mac or in the tablet's Devices tab, refuses the other device for good. Demo data.")),
       ("Appareils", "Devices"))
 
 # 2

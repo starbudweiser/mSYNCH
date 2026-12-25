@@ -27,7 +27,7 @@ mSYNCH is a personal peer-to-peer folder synchronization application for macOS (
 - La liaison est chiffrée en TLS 1.3. Chaque appareil a sa propre clé P-256 et son certificat auto-signé, et les deux côtés doivent présenter le leur.
 - Seuls les appareils appairés sont acceptés. Un inconnu est refusé à la poignée de main, avant tout échange de dossiers ou de fichiers.
 - Le QR code porte l'empreinte du Mac et un jeton à usage unique, valable tant que la feuille d'appairage est ouverte.
-- Un appareil dissocié sur le Mac est refusé définitivement.
+- Un appareil dissocié, depuis le Mac ou la tablette, est refusé définitivement.
 - Un chemin reçu ne peut pas sortir du dossier partagé. Un dossier dont la racine a disparu est suspendu.
 
 Les deux appareils doivent exécuter une version avec cette liaison (protocole 2) : elle ne dialogue pas avec les versions publiées jusqu'à 1.0.3, et un appairage fait avec elles est à refaire une fois.

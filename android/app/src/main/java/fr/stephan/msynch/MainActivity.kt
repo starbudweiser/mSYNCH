@@ -122,6 +122,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
     var pairHost by remember { mutableStateOf("") }
     var customOffer by remember { mutableStateOf<RemoteFolderOffer?>(null) }
     var customPathInput by remember { mutableStateOf("") }
+    var peerToUnpair by remember { mutableStateOf<AndroidPeer?>(null) }
 
     val hasAllFilesAccess = remember(currentTab, folders.size) {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
@@ -606,7 +607,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                         } else {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 itemsIndexed(peers) { _, peer ->
-                                    Row(
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(14.dp))
@@ -616,22 +617,29 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                                 if (peer.host.isNotBlank()) engine.connectToPeer(peer.host, peer.port, peer.id)
                                             }
                                             .padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(peer.name, color = p.textStrong, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(peer.name, color = p.textStrong, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                            PastelBadge(
+                                                text = if (peer.online) AndroidL10n.t("En ligne", "Online", "En línea", "Online") else AndroidL10n.t("Hors ligne", "Offline", "Sin conexión", "Offline"),
+                                                bg = if (peer.online) p.mintBg else p.control,
+                                                fg = if (peer.online) p.mintFg else p.textMuted
+                                            )
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(
                                                 "${peer.id} · ${peer.host}:${peer.port}",
                                                 color = p.textMuted,
                                                 fontFamily = FontFamily.Monospace,
-                                                fontSize = 11.sp
+                                                fontSize = 11.sp,
+                                                modifier = Modifier.weight(1f)
                                             )
+                                            Spacer(Modifier.width(8.dp))
+                                            DangerButton(p, AndroidL10n.t("Dissocier", "Unpair", "Desvincular", "Dissocia")) {
+                                                peerToUnpair = peer
+                                            }
                                         }
-                                        PastelBadge(
-                                            text = if (peer.online) AndroidL10n.t("En ligne", "Online", "En línea", "Online") else AndroidL10n.t("Hors ligne", "Offline", "Sin conexión", "Offline"),
-                                            bg = if (peer.online) p.mintBg else p.control,
-                                            fg = if (peer.online) p.mintFg else p.textMuted
-                                        )
                                     }
                                 }
                             }
@@ -859,6 +867,25 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
         )
     }
 
+    // Confirmation : la dissociation est définitive
+    peerToUnpair?.let { peer ->
+        AlertDialog(
+            onDismissRequest = { peerToUnpair = null },
+            containerColor = p.main,
+            title = { Text(AndroidL10n.t("Refuser ce Mac définitivement ?", "Refuse this Mac for good?", "¿Rechazar este Mac para siempre?", "Rifiutare questo Mac per sempre?"), color = p.textStrong) },
+            text = { Text("${peer.name} · ${peer.id}", color = p.textMuted, fontSize = 12.sp) },
+            confirmButton = {
+                DangerButton(p, AndroidL10n.t("Dissocier", "Unpair", "Desvincular", "Dissocia")) {
+                    engine.unpair(peer.id)
+                    peerToUnpair = null
+                }
+            },
+            dismissButton = {
+                FlatButton(p, AndroidL10n.t("Annuler", "Cancel", "Cancelar", "Annulla"), primary = false) { peerToUnpair = null }
+            }
+        )
+    }
+
     // Dialogue choix du chemin local pour un dossier proposé par le Mac
     customOffer?.let { offer ->
         AlertDialog(
@@ -990,6 +1017,21 @@ private fun PastelBadge(text: String, bg: Color, fg: Color) {
             .padding(horizontal = 9.dp, vertical = 4.dp)
     ) {
         Text(text, color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** Action destructrice : pastille corail, comme « Dissocier » sur le Mac. */
+@Composable
+private fun DangerButton(p: FlatRoundPalette, label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(p.coralBg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = p.coralFg, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 

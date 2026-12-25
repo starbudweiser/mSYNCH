@@ -15,7 +15,7 @@ Le dépôt regroupe deux clients natifs partageant le même protocole binaire su
 - TLS 1.3 à authentification mutuelle. Chaque appareil a une clé P-256 et un certificat auto-signé ; l'autre côté épingle la clé publique. Pas d'autorité de certification ni de reprise de session.
 - Empreinte : SHA-256 de la clé publique (64 octets). L'identifiant `MSYN-XXXX-XXXX-XXXX` vient de ses 12 premiers octets, dans l'alphabet `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (60 bits).
 - Un pair hors liste échoue à la poignée de main. Seule exception : pendant que la feuille d'appairage du Mac est ouverte, un certificat inconnu peut envoyer une trame `PAIR` avec le jeton du QR code. Le Mac ne lui envoie rien avant.
-- Un appareil dissocié est inscrit dans `revoked` (identifiant et empreinte) et n'est plus jamais accepté.
+- La dissociation se fait depuis le Mac ou depuis l'onglet Appareils de la tablette. Un appareil dissocié est inscrit dans `revoked` (identifiant et empreinte) et n'est plus jamais accepté.
 - Les chemins reçus restent dans le dossier partagé, liens symboliques compris. Une racine absente suspend le dossier.
 - L'identifiant saisi à la main vaut épinglage sur 60 bits jusqu'au premier contact. Le QR code, qui porte l'empreinte entière, est plus sûr.
 - Les annonces Bonjour ne sont pas authentifiées. Avant d'appairer un appareil « découvert » sur le Mac, comparez son identifiant à celui affiché sur la tablette.

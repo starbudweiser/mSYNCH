@@ -71,7 +71,7 @@ Avant de remplacer un fichier, mSYNCH copie l'ancienne version dans le dossier `
 
 **Journal d'activité** liste les fichiers reçus par le Mac, et **Effacer l'historique** le vide. La tablette montre ses réceptions dans **Transferts**.
 
-**Appareils appairés** indique qui est en ligne. **Dissocier** coupe la liaison et refuse cet appareil définitivement, même avec un nouveau QR code. Pour le relier de nouveau, il faut effacer les données de l'application sur la tablette, ce qui lui donne une nouvelle identité et oublie ses dossiers. Si un dossier n'était partagé qu'avec l'appareil retiré, il est mis en pause.
+**Appareils appairés** indique qui est en ligne. **Dissocier** coupe la liaison et refuse cet appareil définitivement, même avec un nouveau QR code. La tablette a le même bouton dans son onglet **Appareils**, avec une confirmation, pour refuser un Mac. Dans les deux cas, pour relier à nouveau les deux appareils, il faut effacer les données de l'application sur la tablette, ce qui lui donne une nouvelle identité et oublie ses dossiers. Si un dossier n'était partagé qu'avec l'appareil retiré, il est mis en pause.
 
 ## Réglages du Mac
 
