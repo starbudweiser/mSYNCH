@@ -58,6 +58,7 @@ final class SyncEngine: ObservableObject {
         }
         self.conflicts = loaded.conflicts
         self.events = loaded.events
+        self.isAllPaused = !loaded.folders.isEmpty && loaded.folders.allSatisfy(\.paused)
         self.localIndexes = store.loadIndexes()
 
         L10n.currentLanguage = settings.language
@@ -73,6 +74,8 @@ final class SyncEngine: ObservableObject {
     }
 
     private func populateDemoData() {
+        let fr = L10n.currentLanguage.resolvedCode == "fr"
+        settings.deviceName = "Mac Studio"
         peers = [
             PeerDevice(
                 id: "MSYN-9X2A-4T1K-8P5M",
@@ -82,7 +85,7 @@ final class SyncEngine: ObservableObject {
                 staticHost: "192.168.1.42",
                 port: 22840,
                 isOnline: true,
-                currentHost: "Android · Wi-Fi LAN",
+                currentHost: "Android · LAN",
                 syncProgress: 0.74,
                 lastSeen: Date()
             ),
@@ -94,19 +97,19 @@ final class SyncEngine: ObservableObject {
                 staticHost: "192.168.1.18",
                 port: 22840,
                 isOnline: true,
-                currentHost: "macOS · Réseau local",
+                currentHost: "macOS · LAN",
                 syncProgress: 1.0,
                 lastSeen: Date()
             ),
             PeerDevice(
                 id: "MSYN-7P3N-8W4Q-1L6V",
-                name: "NAS Synology",
-                platform: "NAS",
+                name: fr ? "Tablette de secours" : "Spare tablet",
+                platform: "Android",
                 fingerprint: "e52d7f109b44",
                 staticHost: "192.168.1.10",
                 port: 22840,
                 isOnline: false,
-                currentHost: "Synchro il y a 18 min",
+                currentHost: nil,
                 syncProgress: 1.0,
                 lastSeen: Date().addingTimeInterval(-1080)
             )
@@ -115,8 +118,8 @@ final class SyncEngine: ObservableObject {
         folders = [
             SyncFolder(
                 id: "f-krita",
-                name: "Croquis & Krita — Huion X50",
-                localPath: "/Users/stephan/Dessins/Huion_X50",
+                name: fr ? "Croquis Krita" : "Krita sketches",
+                localPath: "~/Demo/Krita",
                 mode: .bidirectional,
                 peerIds: ["MSYN-9X2A-4T1K-8P5M"],
                 ignorePatterns: IgnoreRules.defaultPatterns,
@@ -126,13 +129,13 @@ final class SyncEngine: ObservableObject {
                 fileCount: 148,
                 totalBytes: 2_576_980_377,
                 progress: 0.74,
-                activeFileName: "planche_04_encrage.kra",
+                activeFileName: fr ? "planche_04_encrage.kra" : "page_04_inks.kra",
                 lastVerified: Date()
             ),
             SyncFolder(
                 id: "f-ref",
-                name: "Références & Moodboards",
-                localPath: "/Volumes/OWC 6To/RESSOURCES/References",
+                name: fr ? "Références" : "References",
+                localPath: "~/Demo/References",
                 mode: .sendOnly,
                 peerIds: ["MSYN-9X2A-4T1K-8P5M", "MSYN-2B7C-6M1D-5R9K"],
                 ignorePatterns: IgnoreRules.defaultPatterns,
@@ -147,8 +150,8 @@ final class SyncEngine: ObservableObject {
             ),
             SyncFolder(
                 id: "f-notes",
-                name: "Notes & Scénarios",
-                localPath: "/Users/stephan/Documents/Projets_Notes",
+                name: fr ? "Notes et scénarios" : "Notes and scripts",
+                localPath: "~/Demo/Notes",
                 mode: .bidirectional,
                 peerIds: ["MSYN-9X2A-4T1K-8P5M", "MSYN-2B7C-6M1D-5R9K", "MSYN-7P3N-8W4Q-1L6V"],
                 ignorePatterns: IgnoreRules.defaultPatterns,
@@ -163,8 +166,8 @@ final class SyncEngine: ObservableObject {
             ),
             SyncFolder(
                 id: "f-exports",
-                name: "Exports PNG & PDF Tablette",
-                localPath: "/Users/stephan/Exports/Tablette_X50",
+                name: fr ? "Exports tablette" : "Tablet exports",
+                localPath: "~/Demo/Exports",
                 mode: .receiveOnly,
                 peerIds: ["MSYN-9X2A-4T1K-8P5M"],
                 ignorePatterns: IgnoreRules.defaultPatterns,
@@ -183,8 +186,8 @@ final class SyncEngine: ObservableObject {
             TransferEvent(
                 id: "ev-1",
                 timestamp: Date(),
-                folderName: "Croquis & Krita",
-                fileName: "planche_03_couleur.psd",
+                folderName: fr ? "Croquis Krita" : "Krita sketches",
+                fileName: fr ? "planche_03_couleur.psd" : "page_03_colour.psd",
                 peerName: "Huion X50",
                 bytes: 50_960_793,
                 isInbound: true
@@ -192,11 +195,19 @@ final class SyncEngine: ObservableObject {
             TransferEvent(
                 id: "ev-2",
                 timestamp: Date().addingTimeInterval(-145),
-                folderName: "Références & Moodboards",
+                folderName: fr ? "Références" : "References",
                 fileName: "palette_desert_v2.png",
                 peerName: "Huion X50",
                 bytes: 6_710_886,
-                isInbound: false
+                isInbound: true
+            )
+        ]
+
+        conflicts = [
+            ConflictItem(
+                id: "c-1", folderId: "f-krita", folderName: fr ? "Croquis Krita" : "Krita sketches",
+                relativePath: fr ? "planche_02.kra" : "page_02.kra", localPath: "", remotePath: "",
+                localSize: 4_200_000, remoteSize: 4_350_000, localDate: Date(), remoteDate: Date(), remoteDeviceName: "Huion X50"
             )
         ]
 
@@ -206,6 +217,7 @@ final class SyncEngine: ObservableObject {
     }
 
     private func setupTransport() {
+        transport?.stop()
         let t = P2PTransport(
             identity: identity,
             deviceName: settings.deviceName,
@@ -460,13 +472,20 @@ final class SyncEngine: ObservableObject {
             try? fm.removeItem(atPath: item.remotePath)
         } else if keep == "remote" {
             if fm.fileExists(atPath: item.remotePath) {
+                if let folder = folders.first(where: { $0.id == item.folderId }) {
+                    FolderIndexer.backupVersionIfNeeded(at: folder.localPath, relativePath: item.relativePath, keepVersions: folder.keepVersions)
+                }
                 try? fm.removeItem(atPath: item.localPath)
                 try? fm.moveItem(atPath: item.remotePath, toPath: item.localPath)
             }
         }
-        // "both" keeps both files untouched
+        // La version locale gardée devient la plus récente, pour que l'appareil distant l'adopte à son tour
+        if keep != "remote" {
+            try? fm.setAttributes([.modificationDate: Date()], ofItemAtPath: item.localPath)
+        }
         conflicts.removeAll { $0.id == item.id }
         persist()
+        scanFolder(id: item.folderId)
     }
 
     // MARK: - Computed stats
@@ -572,6 +591,16 @@ extension SyncEngine: P2PTransportDelegate {
                 if let local = localMap[normRel], !local.isDir, local.sha256 == remoteEntry.sha256 {
                     continue
                 }
+                // Une version distante plus ancienne (ou un index périmé) n'écrase jamais le fichier local ;
+                // un conflit déjà signalé pour cette version n'est pas recopié.
+                guard FolderIndexer.isRemoteNewer(at: self.folders[fIdx].localPath, relativePath: normRel, remoteMtimeMs: remoteEntry.mtimeMs),
+                      !self.conflicts.contains(where: {
+                          $0.folderId == index.folderId && $0.relativePath.precomposedStringWithCanonicalMapping == normRel
+                              && $0.remoteSize == remoteEntry.size
+                              && abs($0.remoteDate.timeIntervalSince1970 * 1000 - Double(remoteEntry.mtimeMs)) < 2
+                      }) else {
+                    continue
+                }
                 let key = "\(index.folderId)|\(normRel)"
                 self.expectedEntries[key] = remoteEntry
                 self.incomingBuffers[key] = [:]
@@ -662,6 +691,17 @@ extension SyncEngine: P2PTransportDelegate {
                 let peerName = self.peers.first(where: { $0.id == deviceId })?.name ?? deviceId
                 let targetPath = URL(fileURLWithPath: folder.localPath).appendingPathComponent(block.relativePath).path
 
+                // Le fichier local a pu changer pendant le transfert
+                guard FolderIndexer.isRemoteNewer(at: folder.localPath, relativePath: block.relativePath, remoteMtimeMs: entry.mtimeMs) else {
+                    self.incomingBuffers.removeValue(forKey: key)
+                    self.expectedEntries.removeValue(forKey: key)
+                    self.folders[fIdx].state = .upToDate
+                    self.folders[fIdx].progress = 1.0
+                    self.folders[fIdx].activeFileName = nil
+                    return
+                }
+                var isConflict = false
+
                 // Conflict check if local file exists and differs
                 if FileManager.default.fileExists(atPath: targetPath),
                    let localEntry = (self.localIndexes[folder.id] ?? []).first(where: { $0.relativePath == block.relativePath }),
@@ -689,6 +729,7 @@ extension SyncEngine: P2PTransportDelegate {
                         remoteDate: Date(timeIntervalSince1970: TimeInterval(entry.mtimeMs) / 1000.0),
                         remoteDeviceName: peerName
                     ), at: 0)
+                    isConflict = true
                 } else {
                     try? FolderIndexer.writeFileAtomically(
                         at: folder.localPath,
@@ -701,8 +742,12 @@ extension SyncEngine: P2PTransportDelegate {
 
                 self.incomingBuffers.removeValue(forKey: key)
                 self.expectedEntries.removeValue(forKey: key)
-                var updated = (self.localIndexes[folder.id] ?? []).filter { $0.relativePath.precomposedStringWithCanonicalMapping != normRel }
-                updated.append(entry)
+                // En conflit, le fichier local reste en place : son entrée d'index aussi
+                var updated = self.localIndexes[folder.id] ?? []
+                if !isConflict {
+                    updated.removeAll { $0.relativePath.precomposedStringWithCanonicalMapping == normRel }
+                    updated.append(entry)
+                }
                 self.localIndexes[folder.id] = updated
                 let fileEntries = updated.filter { !$0.isDir }
                 self.folders[fIdx].fileCount = fileEntries.count

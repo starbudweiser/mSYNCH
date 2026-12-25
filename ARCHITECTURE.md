@@ -2,7 +2,7 @@
 
 ## 1. Vue d'ensemble
 
-**mSYNCH** est une application personnelle de synchronisation continue de dossiers en pair-à-pair (P2P), chiffrée de bout en bout, sans serveur cloud ni binaire tiers.
+**mSYNCH** est une application personnelle de synchronisation continue de dossiers en pair-à-pair (P2P), sans serveur cloud ni binaire tiers. La liaison n'est ni chiffrée ni authentifiée.
 
 - **Design retenu :** Flat Round Design (Socle) — sombre `#131316` / `#1c1c1f` / `#232327` / `#2c2c31` avec pastilles pastel (`#84c2ff` accent, `#7dd3e8` cyan, `#8ee6ad` menthe, `#b8a9ff` lavande, `#f9cf87` pêche, `#e2a8f8` lilas, `#f79d9d` corail) et clair sable `#ece3d0` / `#f7f1e3` avec accent orange sable `#e78a4e`.
 - **Barre de menus macOS :** icône silhouette en couleur, clic gauche ouvre/ferme la fenêtre, clic droit ouvre le menu via `statusItem.socleShow(menu)`.
@@ -25,19 +25,19 @@ mSYNCH/
 │   │   ├── AboutWindow.swift       # Fenêtre À propos (Socle) + lien Soutenir
 │   │   ├── Updater.swift           # Mise à jour auto GitHub Releases + signature Developer ID
 │   │   ├── Core/
-│   │   │   ├── DeviceIdentity.swift    # Certificat TLS 1.3 auto-signé + ID MSYN-XXXX-XXXX-XXXX
+│   │   │   ├── DeviceIdentity.swift    # Clé locale + ID MSYN-XXXX-XXXX-XXXX
 │   │   │   ├── WireProtocol.swift      # Protocole binaire encadré (HELLO, INDEX, REQ_BLOCK, BLOCK, ACK)
-│   │   │   ├── P2PTransport.swift      # Network.framework (NWListener + NWConnection TLS 1.3 + Bonjour _msynch._tcp)
-│   │   │   ├── FolderIndexer.swift     # FSEvents + scan périodique + découpage 128 Ko + SHA-256
+│   │   │   ├── P2PTransport.swift      # Network.framework (NWListener + NWConnection TCP + Bonjour _msynch._tcp)
+│   │   │   ├── FolderIndexer.swift     # Analyse toutes les 45 s + découpage 128 Ko + SHA-256
 │   │   │   ├── SyncEngine.swift        # Orchestration deltas, transferts, conflits, corbeille de versions
-│   │   │   ├── IgnoreRules.swift       # Parseur .msynchignore (.DS_Store, *.tmp…)
+│   │   │   ├── IgnoreRules.swift       # Motifs ignorés par dossier (.DS_Store, *.tmp…)
 │   │   │   └── Store.swift             # Persistance JSON atomique (Application Support/mSYNCH ou mSYNCH.dev)
 │   │   └── UI/
 │   │       ├── MainView.swift          # Barre 36px, sidebar, KPIs, liste des dossiers, activité
 │   │       ├── PairingSheet.swift      # Génération QR Code (CoreImage) + découverte LAN + saisie IP
 │   │       ├── FolderSheet.swift       # Ajout / édition de dossier (Bidirectionnel / Envoi / Réception)
 │   │       ├── ConflictsView.swift     # Résolution de conflits (garder Mac / Tablette / les deux)
-│   │       └── SettingsView.swift      # Général, Réseau & TLS, Mises à jour, À propos
+│   │       └── SettingsView.swift      # Apparence, langue, nom, port, Bonjour, mises à jour
 │   └── Tests/
 │       └── mSYNCHTests/            # Tests protocole, indexation, conflits, exclusions, 4 langues
 ├── android/                        # Client Android APK (Kotlin + Jetpack Compose) pour Huion X50
@@ -51,9 +51,9 @@ mSYNCH/
 │               ├── MainActivity.kt         # UI Jetpack Compose Flat Round (paysage tablette Huion X50)
 │               ├── theme/FlatRoundTheme.kt # Mêmes couleurs exactes Flat Round (sombre + clair sable)
 │               ├── core/
-│               │   ├── DeviceIdentity.kt   # Certificat TLS 1.3 + ID MSYN-XXXX-XXXX-XXXX
+│               │   ├── DeviceIdentity.kt   # Identifiant aléatoire MSYN-XXXX-XXXX-XXXX
 │               │   ├── WireProtocol.kt     # Même protocole binaire mSYNCH-Wire v1 que macOS
-│               │   ├── P2PClientServer.kt  # Socket TLS 1.3 + NSD (_msynch._tcp) + IP directe
+│               │   ├── P2PClientServer.kt  # Socket TCP + NSD (_msynch._tcp) + IP directe
 │               │   ├── FolderIndexer.kt    # Indexation fichiers + SHA-256 par blocs 128 Ko
 │               │   ├── SyncService.kt      # ForegroundService Android (synchro continue en arrière-plan)
 │               │   └── QrScanner.kt        # Scan QR Code d'appairage (CameraX / ZXing)
@@ -78,10 +78,9 @@ mSYNCH/
 
 Conçu pour être 100 % symétrique entre Swift (`Network.framework`) et Kotlin (`SSLServerSocket` / `SSLSocket`), simple à déboguer et fiable sur Wi-Fi LAN ou Tailscale :
 
-1. **Identité & Sécurité :**
-   - Chaque appareil génère au premier lancement une paire de clés EC P-256 + certificat X.509 auto-signé.
-   - L'identifiant d'appareil (`MSYN-XXXX-XXXX-XXXX`) est dérivé du hash SHA-256 de la clé publique (encodé Base32).
-   - Connexion TCP (port par défaut `22840`) encapsulée en **TLS 1.3 mutuel** : chaque pair vérifie l'empreinte du certificat reçu contre sa liste d'appareils appairés (TOFU lors de l'appairage par QR Code).
+1. **Identité & sécurité :**
+   - Au premier lancement, le Mac génère une clé P-256 et la tablette un aléa ; l'identifiant `MSYN-XXXX-XXXX-XXXX` vient de leur empreinte SHA-256.
+   - La connexion est en TCP simple (port `22840`) : ni chiffrement ni authentification. Tout pair qui envoie `HELLO` est accepté. TLS mutuel et liste d'appareils autorisés restent à faire.
 2. **Découverte :**
    - **LAN :** Bonjour sur macOS (`NWBrowser` / `NWListener` service `_msynch._tcp.`) et NSD (`NsdManager`) sur Android.
    - **Hors LAN / Tailscale :** saisie manuelle ou encodage dans le QR Code de l'adresse IP/hôte fixe.
@@ -94,9 +93,10 @@ Conçu pour être 100 % symétrique entre Swift (`Network.framework`) et Kotlin 
    - `0x03 REQ_BLOCK` : `{ folderId, path, blockIndex }`.
    - `0x04 BLOCK_DATA` : en-tête court + octets bruts du bloc (vérifiés par SHA-256 à réception, écriture dans `.msynch.tmp` puis renommage atomique).
    - `0x05 PING / PONG` : maintien de connexion et mesure de latence.
-5. **Gestion des conflits & sécurité des données :**
-   - Si un fichier a été modifié des deux côtés depuis le dernier état synchronisé, aucun des deux n'est écrasé : la version entrante est enregistrée en `<nom>.sync-conflict-<date>-<appareil>.<ext>` et signalée dans l'onglet **Conflits**.
-   - Option **Corbeille de versions** (`.msynch-versions/`) activée par défaut avant tout remplacement ou suppression distante.
+5. **Versions et conflits :**
+   - Une version distante n'est appliquée que si le fichier local est absent ou plus ancien (date de modification).
+   - Mac : si elle est plus récente à moins de 60 s d'écart, elle est enregistrée en `<nom>.sync-conflict-<date>-<appareil>.<ext>` et signalée dans **Conflits**.
+   - **Corbeille de versions** (`.msynch-versions/`) avant tout remplacement : option par dossier sur le Mac, toujours active sur la tablette. Les suppressions ne sont pas transmises.
 
 ---
 

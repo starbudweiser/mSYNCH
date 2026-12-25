@@ -148,6 +148,15 @@ enum FolderIndexer {
         }
     }
 
+    /// Vrai si le fichier local n'existe pas ou s'il est plus ancien que la version distante.
+    static func isRemoteNewer(at rootPath: String, relativePath: String, remoteMtimeMs: Int64) -> Bool {
+        guard let url = resolveExistingFileURL(rootPath: rootPath, relativePath: relativePath),
+              let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else {
+            return true
+        }
+        return remoteMtimeMs > Int64(date.timeIntervalSince1970 * 1000)
+    }
+
     static func ensureDirectory(at rootPath: String, relativePath: String) {
         guard isSafeRelativePath(relativePath) else { return }
         let dirURL = URL(fileURLWithPath: rootPath).appendingPathComponent(relativePath)

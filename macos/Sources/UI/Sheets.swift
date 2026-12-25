@@ -42,7 +42,7 @@ struct PairingSheet: View {
                         fg: Theme.mintFg,
                         showDot: true
                     )
-                    Text("\(engine.settings.deviceName) · TLS 1.3")
+                    Text(engine.settings.deviceName)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(Theme.textStrong)
                     Text(engine.identity.deviceId)
@@ -190,7 +190,7 @@ struct FolderSheet: View {
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundColor(Theme.text)
                     Spacer()
-                    TextField("Croquis & Krita", text: $name)
+                    TextField(L10n.currentLanguage.resolvedCode == "fr" ? "Croquis Krita" : "Krita sketches", text: $name)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12.5))
                         .padding(.horizontal, 12)
@@ -205,6 +205,7 @@ struct FolderSheet: View {
                             .foregroundColor(Theme.text)
                         Text(L10n.t("sheet.folder.path_desc"))
                             .font(.system(size: 11))
+                            .fixedSize(horizontal: false, vertical: true)
                             .foregroundColor(Theme.textMuted)
                     }
                     Spacer()
@@ -227,6 +228,7 @@ struct FolderSheet: View {
                         } label: {
                             Text(L10n.t("sheet.folder.choose"))
                                 .font(.system(size: 11.5, weight: .medium))
+                                .fixedSize()
                                 .foregroundColor(Theme.text)
                                 .padding(.horizontal, 10)
                                 .frame(height: 30)
@@ -481,6 +483,7 @@ struct SettingsSheet: View {
                             .foregroundColor(Theme.text)
                         Text(L10n.t("upd.auto_desc"))
                             .font(.system(size: 11))
+                            .fixedSize(horizontal: false, vertical: true)
                             .foregroundColor(Theme.textMuted)
                     }
                     Spacer()

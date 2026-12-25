@@ -167,15 +167,15 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                 text = if (onlinePeer != null)
                     "${onlinePeer.name} · LAN"
                 else
-                    AndroidL10n.t("En attente LAN", "Waiting LAN"),
+                    AndroidL10n.t("En attente LAN", "Waiting LAN", "Esperando LAN", "In attesa LAN"),
                 bg = if (onlinePeer != null) p.mintBg else p.control,
                 fg = if (onlinePeer != null) p.mintFg else p.textMuted
             )
             Spacer(Modifier.width(8.dp))
 
-            FlatButton(p, AndroidL10n.t("Scanner QR", "Scan QR"), primary = true) {
+            FlatButton(p, AndroidL10n.t("Scanner QR", "Scan QR", "Escanear QR", "Scansiona QR"), primary = true) {
                 val opts = ScanOptions().apply {
-                    setPrompt(AndroidL10n.t("Scannez le QR Code affiché sur votre Mac", "Scan QR Code shown on your Mac"))
+                    setPrompt(AndroidL10n.t("Scannez le QR Code affiché sur votre Mac", "Scan QR Code shown on your Mac", "Escanea el código QR que muestra tu Mac", "Scansiona il codice QR mostrato sul Mac"))
                     setBeepEnabled(false)
                     setOrientationLocked(false)
                 }
@@ -211,7 +211,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    PastelBadge("Erreur", p.coralBg, p.coralFg)
+                                    PastelBadge(AndroidL10n.t("Erreur", "Error", "Error", "Errore"), p.coralBg, p.coralFg)
                                     Text(errMsg, color = p.text, fontSize = 11.5.sp, modifier = Modifier.weight(1f))
                                     FlatButton(p, "OK", primary = false) { engine.clearError() }
                                 }
@@ -236,7 +236,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         PastelBadge(
-                                            AndroidL10n.t("Mise à jour v$availVer", "Update v$availVer"),
+                                            AndroidL10n.t("Mise à jour v$availVer", "Update v$availVer", "Actualización v$availVer", "Aggiornamento v$availVer"),
                                             p.cyanBg,
                                             p.cyanFg
                                         )
@@ -260,9 +260,9 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                     FlatButton(
                                         p,
                                         if (updateState.isDownloading)
-                                            AndroidL10n.t("Téléchargement…", "Downloading…")
+                                            AndroidL10n.t("Téléchargement…", "Downloading…", "Descargando…", "Download…")
                                         else
-                                            AndroidL10n.t("Télécharger et installer", "Download & install"),
+                                            AndroidL10n.t("Télécharger et installer", "Download & install", "Descargar e instalar", "Scarica e installa"),
                                         primary = true
                                     ) {
                                         updater.downloadAndInstall()
@@ -285,7 +285,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         PastelBadge(
-                                            AndroidL10n.t("Accès stockage requis", "Storage access needed"),
+                                            AndroidL10n.t("Accès stockage requis", "Storage access needed", "Se necesita acceso al almacenamiento", "Serve l'accesso all'archiviazione"),
                                             p.peachBg,
                                             p.peachFg
                                         )
@@ -293,12 +293,11 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                     Text(
                                         AndroidL10n.t(
                                             "Autorisez l'accès aux fichiers pour enregistrer les dossiers synchronisés sur votre Huion X50.",
-                                            "Grant all-files access so mSYNCH can save synced folders on your Huion X50."
-                                        ),
+                                            "Grant all-files access so mSYNCH can save synced folders on your Huion X50.", "Autoriza el acceso a los archivos para guardar las carpetas sincronizadas en tu Huion X50.", "Consenti l'accesso ai file per salvare le cartelle sincronizzate sulla Huion X50."),
                                         color = p.textMuted,
                                         fontSize = 12.sp
                                     )
-                                    FlatButton(p, AndroidL10n.t("Autoriser le stockage", "Allow storage access"), primary = true) {
+                                    FlatButton(p, AndroidL10n.t("Autoriser le stockage", "Allow storage access", "Permitir almacenamiento", "Consenti archiviazione"), primary = true) {
                                         val intent = Intent(
                                             Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                                             Uri.parse("package:${context.packageName}")
@@ -317,13 +316,13 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        AndroidL10n.t("PARTAGÉS PAR LE MAC (${offers.size})", "SHARED BY MAC (${offers.size})"),
+                                        AndroidL10n.t("PARTAGÉS PAR LE MAC (${offers.size})", "SHARED BY MAC (${offers.size})", "COMPARTIDAS POR EL MAC (${offers.size})", "CONDIVISE DAL MAC (${offers.size})"),
                                         color = p.textMuted,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    PastelBadge(AndroidL10n.t("Auto-détecté", "Auto-detected"), p.lavBg, p.lavFg)
+                                    PastelBadge(AndroidL10n.t("Auto-détecté", "Auto-detected", "Detectado", "Rilevato"), p.lavBg, p.lavFg)
                                 }
                             }
 
@@ -366,7 +365,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                "${offer.peerName} · ${AndroidL10n.modeLabel(offer.mode)} · ${offer.fileCount} fichiers (${AndroidL10n.formatBytes(offer.totalBytes)})",
+                                                "${offer.peerName} · ${AndroidL10n.modeLabel(offer.mode)} · ${offer.fileCount} ${AndroidL10n.t("fichiers", "files", "archivos", "file")} (${AndroidL10n.formatBytes(offer.totalBytes)})",
                                                 color = p.textMuted,
                                                 fontSize = 11.5.sp,
                                                 maxLines = 1,
@@ -379,12 +378,12 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Box(Modifier.weight(1f)) {
-                                            FlatButton(p, AndroidL10n.t("Accepter (auto)", "Accept (auto)"), primary = true, fullWidth = true) {
+                                            FlatButton(p, AndroidL10n.t("Accepter (auto)", "Accept (auto)", "Aceptar (auto)", "Accetta (auto)"), primary = true, fullWidth = true) {
                                                 engine.acceptRemoteOffer(offer)
                                             }
                                         }
                                         Box(Modifier.weight(1f)) {
-                                            FlatButton(p, AndroidL10n.t("Choisir dossier…", "Choose folder…"), primary = false, fullWidth = true) {
+                                            FlatButton(p, AndroidL10n.t("Choisir dossier…", "Choose folder…", "Elegir carpeta…", "Scegli cartella…"), primary = false, fullWidth = true) {
                                                 customOffer = offer
                                                 customPathInput = engine.defaultPathForFolder(offer.name)
                                             }
@@ -401,13 +400,13 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    AndroidL10n.t("MES DOSSIERS SYNCHRONISÉS (${folders.size})", "MY SYNCED FOLDERS (${folders.size})"),
+                                    AndroidL10n.t("MES DOSSIERS SYNCHRONISÉS (${folders.size})", "MY SYNCED FOLDERS (${folders.size})", "MIS CARPETAS SINCRONIZADAS (${folders.size})", "LE MIE CARTELLE SINCRONIZZATE (${folders.size})"),
                                     color = p.textMuted,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.weight(1f)
                                 )
-                                FlatButton(p, AndroidL10n.t("Synchroniser", "Sync now"), primary = false) {
+                                FlatButton(p, AndroidL10n.t("Synchroniser", "Sync now", "Sincronizar", "Sincronizza"), primary = false) {
                                     engine.scanAllFolders(requestRemoteSync = true)
                                 }
                             }
@@ -425,7 +424,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        AndroidL10n.t("Aucun dossier synchronisé", "No synced folders yet"),
+                                        AndroidL10n.t("Aucun dossier synchronisé", "No synced folders yet", "Ninguna carpeta sincronizada", "Nessuna cartella sincronizzata"),
                                         color = p.textStrong,
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 14.sp
@@ -433,8 +432,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                     Text(
                                         AndroidL10n.t(
                                             "Appuyez sur « Scanner QR » en haut à droite pour relier votre Mac. Tous les dossiers partagés côté Mac apparaîtront ici automatiquement.",
-                                            "Tap “Scan QR” at top right to link your Mac. All folders shared on your Mac will appear here automatically."
-                                        ),
+                                            "Tap “Scan QR” at top right to link your Mac. All folders shared on your Mac will appear here automatically.", "Toca «Escanear QR» arriba a la derecha para vincular tu Mac. Las carpetas compartidas en el Mac aparecerán aquí.", "Tocca «Scansiona QR» in alto a destra per collegare il Mac. Le cartelle condivise sul Mac compariranno qui."),
                                         color = p.textMuted,
                                         fontSize = 12.5.sp
                                     )
@@ -497,9 +495,9 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                     }
                                     PastelBadge(
                                         text = when {
-                                            folder.paused -> AndroidL10n.t("En pause", "Paused")
+                                            folder.paused -> AndroidL10n.t("En pause", "Paused", "En pausa", "In pausa")
                                             folder.progress < 0.99f -> "${(folder.progress * 100).toInt()} %"
-                                            else -> AndroidL10n.t("✓ À jour", "✓ Up to date")
+                                            else -> AndroidL10n.t("✓ À jour", "✓ Up to date", "✓ Al día", "✓ Aggiornato")
                                         },
                                         bg = when {
                                             folder.paused -> p.peachBg
@@ -528,7 +526,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        folder.activeFile ?: "${folder.fileCount} fichiers · ${AndroidL10n.formatBytes(folder.totalBytes)}",
+                                        folder.activeFile ?: "${folder.fileCount} ${AndroidL10n.t("fichiers", "files", "archivos", "file")} · ${AndroidL10n.formatBytes(folder.totalBytes)}",
                                         color = p.textMuted,
                                         fontSize = 11.sp
                                     )
@@ -564,7 +562,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        "${engine.identity.defaultName} · Service actif",
+                                        "${engine.identity.defaultName} · ${AndroidL10n.t("Service actif", "Service running", "Servicio activo", "Servizio attivo")}",
                                         color = p.textStrong,
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 13.sp
@@ -586,19 +584,19 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                AndroidL10n.t("Appareils appairés", "Paired devices"),
+                                AndroidL10n.t("Appareils appairés", "Paired devices", "Dispositivos vinculados", "Dispositivi associati"),
                                 color = p.textStrong,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.weight(1f)
                             )
-                            FlatButton(p, AndroidL10n.t("Saisir IP / ID", "Enter IP / ID"), primary = true) {
+                            FlatButton(p, AndroidL10n.t("Saisir IP / ID", "Enter IP / ID", "Introducir IP / ID", "Inserisci IP / ID"), primary = true) {
                                 showPairDialog = true
                             }
                         }
                         if (peers.isEmpty()) {
                             Text(
-                                AndroidL10n.t("Aucun Mac appairé. Scannez le QR Code affiché sur votre Mac ou saisissez son IP locale.", "No paired Mac. Scan the QR Code shown on your Mac or enter its local IP."),
+                                AndroidL10n.t("Aucun Mac appairé. Scannez le QR Code affiché sur votre Mac ou saisissez son IP locale.", "No paired Mac. Scan the QR Code shown on your Mac or enter its local IP.", "Ningún Mac vinculado. Escanea el código QR del Mac o introduce su IP local.", "Nessun Mac associato. Scansiona il codice QR del Mac o inserisci il suo IP locale."),
                                 color = p.textMuted,
                                 fontSize = 13.sp
                             )
@@ -627,7 +625,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                             )
                                         }
                                         PastelBadge(
-                                            text = if (peer.online) AndroidL10n.t("En ligne", "Online") else AndroidL10n.t("Hors ligne", "Offline"),
+                                            text = if (peer.online) AndroidL10n.t("En ligne", "Online", "En línea", "Online") else AndroidL10n.t("Hors ligne", "Offline", "Sin conexión", "Offline"),
                                             bg = if (peer.online) p.mintBg else p.control,
                                             fg = if (peer.online) p.mintFg else p.textMuted
                                         )
@@ -641,13 +639,13 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                 PortraitTab.TRANSFERS -> {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
                         Text(
-                            AndroidL10n.t("Transferts récents", "Recent transfers"),
+                            AndroidL10n.t("Transferts récents", "Recent transfers", "Transferencias recientes", "Trasferimenti recenti"),
                             color = p.textStrong,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
                         if (events.isEmpty()) {
-                            Text(AndroidL10n.t("Aucun transfert récent.", "No recent transfers."), color = p.textMuted)
+                            Text(AndroidL10n.t("Aucun transfert récent.", "No recent transfers.", "No hay transferencias recientes.", "Nessun trasferimento recente."), color = p.textMuted)
                         } else {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 itemsIndexed(events) { _, ev ->
@@ -674,7 +672,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                 PortraitTab.SETTINGS -> {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
                         Text(
-                            AndroidL10n.t("Réglages", "Settings"),
+                            AndroidL10n.t("Réglages", "Settings", "Ajustes", "Impostazioni"),
                             color = p.textStrong,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
@@ -688,10 +686,10 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(AndroidL10n.t("Apparence Flat Round", "Flat Round theme"), color = p.text, modifier = Modifier.weight(1f))
+                            Text(AndroidL10n.t("Apparence Flat Round", "Flat Round theme", "Apariencia Flat Round", "Aspetto Flat Round"), color = p.text, modifier = Modifier.weight(1f))
                             FlatButton(
                                 p,
-                                if (darkTheme) AndroidL10n.t("Clair sable", "Light Sand") else AndroidL10n.t("Sombre", "Dark"),
+                                if (darkTheme) AndroidL10n.t("Clair sable", "Light Sand", "Claro arena", "Chiaro sabbia") else AndroidL10n.t("Sombre", "Dark", "Oscuro", "Scuro"),
                                 primary = true
                             ) {
                                 darkTheme = !darkTheme
@@ -710,7 +708,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        AndroidL10n.t("Mises à jour automatiques", "Automatic updates"),
+                                        AndroidL10n.t("Mises à jour automatiques", "Automatic updates", "Actualizaciones automáticas", "Aggiornamenti automatici"),
                                         color = p.textStrong,
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 13.5.sp
@@ -718,8 +716,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                     Text(
                                         AndroidL10n.t(
                                             "Vérification quotidienne sur GitHub Releases",
-                                            "Daily check on GitHub Releases"
-                                        ),
+                                            "Daily check on GitHub Releases", "Comprobación diaria en GitHub Releases", "Controllo giornaliero su GitHub Releases"),
                                         color = p.textMuted,
                                         fontSize = 11.5.sp
                                     )
@@ -746,9 +743,9 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                 FlatButton(
                                     p,
                                     if (updateState.isChecking)
-                                        AndroidL10n.t("Vérification…", "Checking…")
+                                        AndroidL10n.t("Vérification…", "Checking…", "Comprobando…", "Controllo…")
                                     else
-                                        AndroidL10n.t("Rechercher", "Check now"),
+                                        AndroidL10n.t("Rechercher", "Check now", "Buscar", "Cerca"),
                                     primary = updateState.availableVersion == null
                                 ) {
                                     updater.checkNow()
@@ -757,7 +754,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                                 if (avail != null) {
                                     FlatButton(
                                         p,
-                                        AndroidL10n.t("Installer v$avail", "Install v$avail"),
+                                        AndroidL10n.t("Installer v$avail", "Install v$avail", "Instalar v$avail", "Installa v$avail"),
                                         primary = true
                                     ) {
                                         updater.downloadAndInstall()
@@ -794,25 +791,25 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             BottomTabItem(
-                p, PortraitTab.FOLDERS, AndroidL10n.t("Dossiers", "Folders"),
+                p, PortraitTab.FOLDERS, AndroidL10n.t("Dossiers", "Folders", "Carpetas", "Cartelle"),
                 selected = currentTab == PortraitTab.FOLDERS,
                 modifier = Modifier.weight(1f)
             ) { currentTab = PortraitTab.FOLDERS }
 
             BottomTabItem(
-                p, PortraitTab.DEVICES, AndroidL10n.t("Appareils", "Devices"),
+                p, PortraitTab.DEVICES, AndroidL10n.t("Appareils", "Devices", "Dispositivos", "Dispositivi"),
                 selected = currentTab == PortraitTab.DEVICES,
                 modifier = Modifier.weight(1f)
             ) { currentTab = PortraitTab.DEVICES }
 
             BottomTabItem(
-                p, PortraitTab.TRANSFERS, AndroidL10n.t("Transferts", "Transfers"),
+                p, PortraitTab.TRANSFERS, AndroidL10n.t("Transferts", "Transfers", "Transferencias", "Trasferimenti"),
                 selected = currentTab == PortraitTab.TRANSFERS,
                 modifier = Modifier.weight(1f)
             ) { currentTab = PortraitTab.TRANSFERS }
 
             BottomTabItem(
-                p, PortraitTab.SETTINGS, AndroidL10n.t("Réglages", "Settings"),
+                p, PortraitTab.SETTINGS, AndroidL10n.t("Réglages", "Settings", "Ajustes", "Impostazioni"),
                 selected = currentTab == PortraitTab.SETTINGS,
                 modifier = Modifier.weight(1f)
             ) { currentTab = PortraitTab.SETTINGS }
@@ -824,25 +821,25 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
         AlertDialog(
             onDismissRequest = { showPairDialog = false },
             containerColor = p.main,
-            title = { Text(AndroidL10n.t("Appairer votre Mac", "Pair your Mac"), color = p.textStrong) },
+            title = { Text(AndroidL10n.t("Appairer votre Mac", "Pair your Mac", "Vincular tu Mac", "Associa il Mac"), color = p.textStrong) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = pairInput,
                         onValueChange = { pairInput = it },
-                        label = { Text("URI msynch://pair?... ou ID Mac") },
+                        label = { Text(AndroidL10n.t("URI msynch://pair?... ou ID Mac", "msynch://pair?... URI or Mac ID", "URI msynch://pair?... o ID del Mac", "URI msynch://pair?... o ID del Mac")) },
                         singleLine = true
                     )
                     OutlinedTextField(
                         value = pairHost,
                         onValueChange = { pairHost = it },
-                        label = { Text("IP locale du Mac (ex: 192.168.1.14)") },
+                        label = { Text(AndroidL10n.t("IP locale du Mac (ex. 192.168.1.14)", "Mac local IP (e.g. 192.168.1.14)", "IP local del Mac (p. ej. 192.168.1.14)", "IP locale del Mac (es. 192.168.1.14)")) },
                         singleLine = true
                     )
                 }
             },
             confirmButton = {
-                FlatButton(p, AndroidL10n.t("Connecter", "Connect"), primary = true) {
+                FlatButton(p, AndroidL10n.t("Connecter", "Connect", "Conectar", "Connetti"), primary = true) {
                     val parsed = DeviceIdentity.parsePairingUri(pairInput)
                     if (parsed != null) {
                         engine.pairAndConnect(parsed)
@@ -854,7 +851,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                 }
             },
             dismissButton = {
-                FlatButton(p, AndroidL10n.t("Annuler", "Cancel"), primary = false) { showPairDialog = false }
+                FlatButton(p, AndroidL10n.t("Annuler", "Cancel", "Cancelar", "Annulla"), primary = false) { showPairDialog = false }
             }
         )
     }
@@ -868,7 +865,7 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        AndroidL10n.t("Dossier de destination sur la Huion X50 :", "Destination folder on Huion X50:"),
+                        AndroidL10n.t("Dossier de destination sur la Huion X50 :", "Destination folder on Huion X50:", "Carpeta de destino en la Huion X50:", "Cartella di destinazione sulla Huion X50:"),
                         color = p.textMuted,
                         fontSize = 12.sp
                     )
@@ -880,13 +877,13 @@ private fun MSynchPortraitApp(engine: P2PClientServer) {
                 }
             },
             confirmButton = {
-                FlatButton(p, AndroidL10n.t("Accepter", "Accept"), primary = true) {
+                FlatButton(p, AndroidL10n.t("Accepter", "Accept", "Aceptar", "Accetta"), primary = true) {
                     engine.acceptRemoteOffer(offer, customPathInput.trim())
                     customOffer = null
                 }
             },
             dismissButton = {
-                FlatButton(p, AndroidL10n.t("Annuler", "Cancel"), primary = false) { customOffer = null }
+                FlatButton(p, AndroidL10n.t("Annuler", "Cancel", "Cancelar", "Annulla"), primary = false) { customOffer = null }
             }
         )
     }

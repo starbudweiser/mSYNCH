@@ -83,6 +83,16 @@ final class mSYNCHTests: XCTestCase {
         XCTAssertEqual(b1?.count, 1024)
     }
 
+    func testOlderRemoteVersionIsNotNewer() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("msynch-new-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FolderIndexer.writeFileAtomically(at: dir.path, relativePath: "a.txt", data: Data("a".utf8), mtimeMs: 1_700_000_000_000, keepVersions: false)
+        XCTAssertFalse(FolderIndexer.isRemoteNewer(at: dir.path, relativePath: "a.txt", remoteMtimeMs: 1_699_999_000_000))
+        XCTAssertFalse(FolderIndexer.isRemoteNewer(at: dir.path, relativePath: "a.txt", remoteMtimeMs: 1_700_000_000_000))
+        XCTAssertTrue(FolderIndexer.isRemoteNewer(at: dir.path, relativePath: "a.txt", remoteMtimeMs: 1_700_000_001_000))
+        XCTAssertTrue(FolderIndexer.isRemoteNewer(at: dir.path, relativePath: "absent.txt", remoteMtimeMs: 1))
+    }
+
     func testRecursiveSubfoldersAccentsAndPackages() throws {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("msynch-rec-\(UUID().uuidString)")

@@ -178,8 +178,9 @@ enum ByteFormat {
     }
 
     static func rate(_ bytesPerSec: Double) -> String {
-        if bytesPerSec < 1024 { return String(format: "%.0f o/s", bytesPerSec) }
-        if bytesPerSec < 1024 * 1024 { return String(format: "%.1f Ko/s", bytesPerSec / 1024) }
-        return String(format: "%.1f Mo/s", bytesPerSec / (1024 * 1024))
+        let u = L10n.currentLanguage.resolvedCode == "fr" ? "o/s" : "B/s"
+        if bytesPerSec < 1024 { return String(format: "%.0f \(u)", locale: Locale.current, bytesPerSec) }
+        if bytesPerSec < 1024 * 1024 { return String(format: "%.1f K\(u)", locale: Locale.current, bytesPerSec / 1024) }
+        return String(format: "%.1f M\(u)", locale: Locale.current, bytesPerSec / (1024 * 1024))
     }
 }

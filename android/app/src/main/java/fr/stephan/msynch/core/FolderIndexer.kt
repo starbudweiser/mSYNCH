@@ -158,6 +158,7 @@ object FolderIndexer {
             raf.setLength(expectedSize)
         }
         tmp.setLastModified(mtimeMs)
+        backupVersion(rootDir, norm)
         if (target.exists()) target.delete()
         if (!tmp.renameTo(target)) {
             tmp.copyTo(target, overwrite = true)
@@ -173,11 +174,20 @@ object FolderIndexer {
         val tmp = File(target.parentFile, ".${target.name}.msynch.tmp")
         tmp.writeBytes(bytes)
         tmp.setLastModified(mtimeMs)
+        backupVersion(rootDir, norm)
         if (target.exists()) target.delete()
         if (!tmp.renameTo(target)) {
             tmp.copyTo(target, overwrite = true)
             tmp.delete()
         }
         return target
+    }
+
+    /** Copie l'ancienne version dans .msynch-versions/ avant remplacement, comme sur le Mac. */
+    private fun backupVersion(rootDir: File, relativePath: String) {
+        val source = File(rootDir, relativePath)
+        if (!source.isFile) return
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH-mm-ss", java.util.Locale.US).format(java.util.Date())
+        runCatching { source.copyTo(File(rootDir, ".msynch-versions/$relativePath.$stamp"), overwrite = true) }
     }
 }

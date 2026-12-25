@@ -480,7 +480,7 @@ class P2PClientServer(
                 try {
                     processDownloadTask(task)
                 } catch (e: Exception) {
-                    _lastError.value = e.message ?: "Erreur d'écriture fichier (${task.entry.relativePath})"
+                    _lastError.value = e.message ?: (when (java.util.Locale.getDefault().language) { "fr" -> "Erreur d'écriture"; "es" -> "Error de escritura"; "it" -> "Errore di scrittura"; else -> "Write error" } + " (${task.entry.relativePath})")
                 } finally {
                     queuedKeys.remove(dedupKey)
                 }
@@ -493,7 +493,7 @@ class P2PClientServer(
         if (folder.paused) return
         val rootDir = File(folder.localPath)
         if (!rootDir.exists() && !rootDir.mkdirs()) {
-            _lastError.value = "Impossible de créer ${folder.localPath} (vérifiez l'accès au stockage)"
+            _lastError.value = when (java.util.Locale.getDefault().language) { "fr" -> "Impossible de créer ${folder.localPath} (vérifiez l'accès au stockage)"; "es" -> "No se puede crear ${folder.localPath} (revisa el acceso al almacenamiento)"; "it" -> "Impossibile creare ${folder.localPath} (controlla l'accesso all'archiviazione)"; else -> "Cannot create ${folder.localPath} (check storage access)" }
             return
         }
 
@@ -555,6 +555,12 @@ class P2PClientServer(
             }
         }
 
+        // Le fichier a pu changer sur la tablette pendant le transfert
+        val current = File(rootDir, normRel)
+        if (current.isFile && entry.mtimeMs <= current.lastModified()) {
+            _folders.value = _folders.value.map { if (it.id == task.folderId) it.copy(progress = 1f, activeFile = null) else it }
+            return
+        }
         val finalFile = FolderIndexer.finalizeTempFile(rootDir, normRel, entry.size, entry.mtimeMs)
         onFileSynced(task.peerId, folder, finalFile, entry.copy(relativePath = normRel))
     }
@@ -610,6 +616,9 @@ class P2PClientServer(
 
             val local = localMap[normRel]
             if (local != null && !local.isDirectory && local.sha256 == entry.sha256) continue
+            // Une version distante plus ancienne (ou un index périmé) n'écrase jamais le fichier de la tablette
+            val target = File(rootDir, normRel)
+            if (target.isFile && entry.mtimeMs <= target.lastModified()) continue
 
             val dedupKey = "$folderId|$normRel"
             if (queuedKeys.add(dedupKey)) {

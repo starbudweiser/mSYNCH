@@ -60,6 +60,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
         if let capIdx = args.firstIndex(of: "--capture"), capIdx + 1 < args.count {
             let outPath = args[capIdx + 1]
+            // --screen <devices|activity|conflicts|folder|settings> : écran à capturer
+            if let i = args.firstIndex(of: "--screen"), i + 1 < args.count {
+                if let section = NavSection(rawValue: args[i + 1]) { engine.selectedNav = section }
+                // Les feuilles ne s'attachent pas à une fenêtre masquée : elles sont rendues dans leur propre fenêtre
+                if args[i + 1] == "folder" { showSheetWindow(AnyView(FolderSheet(engine: engine, existing: nil).flatRoundSheet())) }
+                if args[i + 1] == "settings" { showSheetWindow(AnyView(SettingsSheet(engine: engine, updater: updater, onOpenAbout: {}).flatRoundSheet())) }
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
                 self?.captureWindow(to: outPath)
                 NSApp.terminate(nil)
@@ -111,6 +118,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
+    private func showSheetWindow(_ view: AnyView) {
+        let win = NSWindow(contentViewController: NSHostingController(rootView: view.background(Theme.bg)))
+        win.styleMask = [.borderless]
+        win.isReleasedWhenClosed = false
+        win.orderBack(nil)
+        window = win
+    }
+
     private func showMainWindow() {
         guard let win = window else { return }
         win.makeKeyAndOrderFront(nil)
@@ -160,10 +175,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
     /// Capture la fenêtre complète avec les boutons de fenêtre (contentView.superview) sans voler le focus.
     private func captureWindow(to path: String) {
-        guard let win = window, let frameView = win.contentView?.superview else { return }
+        guard let win = window, let frameView = win.styleMask.contains(.titled) ? win.contentView?.superview : win.contentView else { return }
         frameView.layoutSubtreeIfNeeded()
         let bounds = frameView.bounds
-        guard let rep = frameView.bitmapImageRepForCachingDisplay(in: bounds) else { return }
+        // 2x quel que soit l'écran, pour des captures nettes
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * 2), pixelsHigh: Int(bounds.height * 2),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ) else { return }
+        rep.size = bounds.size
         frameView.cacheDisplay(in: bounds, to: rep)
         guard let png = rep.representation(using: .png, properties: [:]) else { return }
         let url = URL(fileURLWithPath: path)

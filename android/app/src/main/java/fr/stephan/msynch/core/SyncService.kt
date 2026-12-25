@@ -19,7 +19,7 @@ class SyncService : Service() {
         createNotificationChannel()
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("mSYNCH")
-            .setContentText("Synchronisation P2P LAN active")
+            .setContentText(when (java.util.Locale.getDefault().language) { "fr" -> "Synchronisation P2P LAN active"; "es" -> "Sincronización P2P LAN activa"; "it" -> "Sincronizzazione P2P LAN attiva"; else -> "LAN P2P sync running" })
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setOngoing(true)
             .build()

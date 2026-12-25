@@ -127,7 +127,7 @@ struct MainView: View {
                 HStack {
                     Text(L10n.t("side.devices").uppercased())
                     Spacer()
-                    Text("LAN · TLS 1.3")
+                    Text("LAN")
                 }
                 .font(.system(size: 10.5, weight: .semibold))
                 .foregroundColor(Theme.textMuted)
@@ -337,7 +337,7 @@ struct MainView: View {
                 )
                 kpiCard(
                     title: L10n.t("kpi.transfer"),
-                    value: engine.downloadRate > 0 ? ByteFormat.rate(engine.downloadRate) : "0 o/s",
+                    value: ByteFormat.rate(engine.downloadRate),
                     sub: engine.downloadRate > 0 ? L10n.t("device.lan") : L10n.t("kpi.transfer_idle"),
                     valueColor: Theme.accentText
                 )
@@ -349,7 +349,7 @@ struct MainView: View {
                 )
                 kpiCard(
                     title: L10n.t("kpi.protocol"),
-                    value: "v1.0.0",
+                    value: "v\(WireProtocol.currentVersion)",
                     sub: L10n.t("kpi.protocol_sub", engine.settings.port),
                     valueColor: Theme.textStrong
                 )
