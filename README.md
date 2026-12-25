@@ -18,8 +18,13 @@ mSYNCH is a personal peer-to-peer folder synchronization application for macOS (
 - Protocole binaire `mSYNCH-Wire v1` partagé entre macOS (Swift) et Android (Kotlin), découpage en blocs de 128 Ko et vérification SHA-256 à chaque bloc.
 - Appairage par QR Code généré sur le Mac et scanné depuis la tablette Android Huion X50.
 - Trois modes par dossier : Bidirectionnel, Envoi seul, Réception seule.
+- La version la plus récente l'emporte : une version plus ancienne n'écrase jamais un fichier. Les suppressions et les changements de nom ne sont pas transmis.
 - Corbeille de versions (`.msynch-versions/`) et détection de conflits sans écrasement silencieux.
 - Interface Flat Round Design (Sombre et Clair sable), icône de barre de menus en couleur, quatre langues (`fr`, `en`, `es`, `it`).
+
+## Sécurité
+
+La liaison n'est pas chiffrée et les appareils ne sont pas authentifiés : tout appareil qui atteint le port `22840` et parle le protocole peut lire et modifier les dossiers synchronisés. À utiliser sur un réseau de confiance ou par Tailscale.
 
 ## Installation
 
@@ -49,8 +54,9 @@ Le fichier généré se trouve dans `dist/mSYNCH-HuionX50.apk`. Copiez-le sur la
 
 ## Documentation et PDF
 
-- [Guide utilisateur](docs/GUIDE_UTILISATEUR.md) — version PDF : `docs/mSYNCH_Guide_Utilisateur.pdf`
-- [Guide technique et architecture](docs/GUIDE_TECHNIQUE.md) — version PDF : `docs/mSYNCH_Guide_Technique.pdf`
+- [Guide utilisateur](docs/GUIDE_UTILISATEUR.md) · [User guide](docs/USER_GUIDE_EN.md)
+- PDF bilingues : [guide](docs/mSYNCH-guide-FR-EN.pdf), [présentation](docs/mSYNCH-presentation-FR-EN.pdf)
+- [Guide technique et architecture](docs/GUIDE_TECHNIQUE.md)
 
 ## Support / Soutenir
 

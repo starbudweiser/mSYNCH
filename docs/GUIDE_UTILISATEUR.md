@@ -1,66 +1,84 @@
-# mSYNCH — Guide utilisateur
+# mSYNCH, guide utilisateur
 
-Version 1.0.0 · macOS 14+ & Android 8+ (Huion X50)
-Auteurs : Starbudweiser & Gemini (Google) · DESKTOP MAC TOOLKIT
+Version 1.0.2 · Mac avec puce Apple, macOS 14 ou plus · Android 8 ou plus (tablette Huion X50)
+Starbudweiser & Gemini (Google) · DESKTOP MAC TOOLKIT · Licence MIT
 
-## 1. Présentation
+mSYNCH synchronise des dossiers entre votre Mac et votre tablette sur le réseau Wi-Fi local, ou à distance par Tailscale. Aucun serveur ne reçoit vos fichiers.
 
-mSYNCH synchronise vos dossiers directement entre votre Mac et votre tablette Android Huion X50 sur votre réseau Wi-Fi local ou via Tailscale. Vos fichiers ne passent par aucun serveur externe.
+## Avant tout : la sécurité
 
-Chaque fichier est découpé en blocs de 128 Ko vérifiés par empreinte SHA-256 avant écriture atomique sur disque.
+La liaison entre les appareils n'est pas chiffrée et mSYNCH ne vérifie pas l'identité de celui qui se connecte. Tout appareil capable de joindre le port `22840` de votre Mac ou de votre tablette, et qui parle le protocole de mSYNCH, peut lire et modifier les dossiers synchronisés. La liste « Partager avec » et le bouton « Dissocier » ne l'en empêchent pas.
 
-## 2. Premier démarrage sur macOS
+Utilisez mSYNCH sur un réseau de confiance, chez vous ou par Tailscale, qui chiffre la liaison. Sur un Wi-Fi public, quittez l'application.
 
-1. Ouvrez `mSYNCH.app` depuis `~/Applications/Applications Personnelles`.
-2. Autorisez l'accès au réseau local lorsque macOS le demande (nécessaire pour la découverte Bonjour et la liaison avec la tablette).
-3. L'icône mSYNCH apparaît en couleur dans la barre de menus :
-   - clic gauche : affiche ou masque la fenêtre principale ;
-   - clic droit : ouvre le menu rapide (appareils en ligne, analyse immédiate, pause, appairage QR, réglages, À propos, quitter).
+## Installer
 
-## 3. Installer l'APK sur la tablette Huion X50
+### Mac
 
-Deux méthodes sont possibles :
+1. Ouvrez `mSYNCH.app`.
+2. Autorisez l'accès au réseau local quand macOS le demande.
+3. L'icône mSYNCH apparaît dans la barre de menus. Un clic ouvre la fenêtre. Un clic droit ouvre le menu : appareils, analyse de tous les dossiers, pause, appairage, réglages, À propos, quitter.
 
-### Méthode A : installation directe sur la tablette
+### Tablette
 
-1. Copiez `dist/mSYNCH-HuionX50.apk` sur la tablette (par câble USB, carte SD ou transfert local).
-2. Ouvrez le gestionnaire de fichiers de la Huion X50 et touchez `mSYNCH-HuionX50.apk`.
-3. Si Android le demande, autorisez l'installation depuis cette source dans les réglages de sécurité.
-4. Au premier lancement, accordez l'accès au stockage afin que mSYNCH puisse lire et écrire vos dossiers Krita, références et exports.
+1. Copiez l'APK `mSYNCH-HuionX50.apk` sur la tablette et ouvrez-le. Autorisez l'installation depuis cette source si Android le demande. Par câble, la commande est `adb install -r mSYNCH-HuionX50.apk`.
+2. Au premier lancement, touchez **Autoriser le stockage** pour que mSYNCH puisse lire et écrire vos dossiers.
 
-### Méthode B : installation par câble USB (ADB)
+## Relier le Mac et la tablette
 
-```bash
-adb install -r dist/mSYNCH-HuionX50.apk
-```
+1. Sur le Mac, cliquez sur **Appairer QR**.
+2. Sur la tablette, touchez **Scanner QR** et visez le code. Il contient l'identifiant du Mac, son adresse IP et le port.
 
-## 4. Appairer le Mac et la Huion X50
+Sans caméra, ouvrez l'onglet **Appareils** de la tablette, touchez **Saisir IP / ID** et recopiez l'identifiant (`MSYN-XXXX-XXXX-XXXX`) et l'adresse IP du Mac. Cette saisie manuelle utilise le port `22840`.
 
-1. Sur le Mac, cliquez sur **Appairer QR** dans la barre supérieure (ou **Mon QR Code** en bas de la colonne gauche).
-2. Sur la Huion X50, ouvrez **mSYNCH** et appuyez sur **Scanner QR** en haut à droite.
-3. Visez le QR Code affiché sur le Mac. La tablette récupère automatiquement l'identifiant (`MSYN-XXXX-XXXX-XXXX`), l'adresse IP locale et le port (`22840`), puis établit la connexion.
-4. Si la caméra n'est pas disponible, passez dans l'onglet **Appareils** sur la tablette, appuyez sur **Saisir IP / ID**, puis recopiez l'identifiant et l'adresse IP locale du Mac.
+## Partager un dossier
 
-## 5. Ajouter et partager un dossier
+1. Sur le Mac, cliquez sur **+ Ajouter un dossier**, donnez un nom et choisissez le dossier.
+2. Choisissez le mode, vu depuis le Mac :
+   - **Bidirectionnel** : les fichiers vont dans les deux sens.
+   - **Envoi seul** : le Mac envoie et ignore ce qui vient de la tablette.
+   - **Réception seule** : le Mac reçoit et n'envoie rien.
+3. Cochez la tablette dans **Partager avec**, puis validez.
+4. Sur la tablette, le dossier apparaît sous « Partagés par le Mac ». **Accepter (auto)** le place dans `Documents/mSYNCH/`, **Choisir dossier…** permet d'indiquer un autre chemin.
 
-1. Sur le Mac, cliquez sur **+ Ajouter un dossier**.
-2. Choisissez le dossier local (aucun fichier existant n'est supprimé lors de la première indexation).
-3. Sélectionnez le mode :
-   - **Bidirectionnel** : les modifications des deux côtés sont synchronisées (ex. `Croquis & Krita`).
-   - **Envoi seul** : le Mac envoie vers la tablette sans accepter de modifications distantes (ex. `Références & Moodboards`).
-   - **Réception seule** : le Mac récupère les exports créés sur la tablette (ex. `Exports PNG & PDF`).
-4. Cochez **Huion X50** dans la liste des appareils partagés et validez.
-5. Sur la tablette, vérifiez que le dossier correspondant utilise le même identifiant de dossier et appuyez sur **Synchroniser**.
+Toucher un dossier sur la tablette le met en pause ou le relance. Sur le Mac, le menu **⋯** d'un dossier permet de l'analyser, de le mettre en pause, de le modifier ou de le retirer. Retirer un dossier ne supprime aucun fichier.
 
-## 6. Conflits et corbeille de versions
+## Comment les fichiers circulent
 
-- **Corbeille de versions :** activée par défaut, elle copie l'ancienne version d'un fichier dans `.msynch-versions/` avant tout remplacement.
-- **Conflits :** si un même fichier est modifié simultanément sur le Mac et la tablette, aucune version n'est effacée. La version entrante est enregistrée sous le nom `<fichier>.sync-conflict-<date>-<appareil>.<ext>` et apparaît dans l'onglet **Conflits**, où vous pouvez garder la version locale, la version distante ou les deux.
+Chaque appareil analyse ses dossiers toutes les 45 secondes. **Tout analyser** sur le Mac et **Synchroniser** sur la tablette le font tout de suite. Les fichiers sont découpés en blocs de 128 Ko, chacun vérifié par son empreinte SHA-256.
 
-## 7. Réglages
+- La version la plus récente l'emporte, d'après la date de modification. Une version plus ancienne n'écrase jamais un fichier. Laissez l'heure automatique sur les deux appareils.
+- Les suppressions et les changements de nom ne sont pas transmis. Un fichier supprimé d'un côté revient depuis l'autre. Supprimez-le sur les deux appareils, en mettant le dossier en pause pendant ce temps.
+- Si vous remettez en place un vieux fichier qui garde son ancienne date, il ne sera pas envoyé. Ouvrez-le et enregistrez-le pour lui donner la date du jour.
 
-- **Apparence :** Sombre (par défaut), Clair sable ou Auto.
-- **Présence macOS :** Dock, Barre de menus ou Les deux.
-- **Langue :** Système (Français, English, Español, Italiano).
-- **Port P2P :** `22840` par défaut, modifiable si besoin.
-- **Mises à jour :** vérification quotidienne dans GitHub Releases avec contrôle de signature Developer ID.
+## Conflits
+
+Quand le Mac reçoit une version plus récente que la sienne, mais modifiée à moins d'une minute d'écart, il ne remplace rien. Il enregistre la version reçue à côté, sous le nom `<fichier>.sync-conflict-<date>-<appareil>.<ext>`, et la signale dans **Conflits**. Cela peut aussi arriver si vous enregistrez deux fois de suite sur la tablette en moins d'une minute.
+
+- **Garder la version locale** supprime la copie et donne à votre fichier la date du jour, pour que la tablette l'adopte.
+- **Garder la version distante** remplace votre fichier par la copie.
+- **Conserver les deux fichiers** garde l'original et la copie.
+
+La copie de conflit est un fichier comme les autres : si la tablette l'a déjà reçue, supprimez-la aussi là-bas.
+
+## Corbeille de versions
+
+Avant de remplacer un fichier, mSYNCH copie l'ancienne version dans le dossier `.msynch-versions/`, avec la date dans le nom. Sur le Mac, l'option se règle par dossier et elle est activée au départ. La tablette le fait toujours. Rien n'est vidé automatiquement : surveillez la place prise. Ce dossier est masqué dans le Finder (`⌘⇧.` pour l'afficher).
+
+## Journal et appareils
+
+**Journal d'activité** liste les fichiers reçus par le Mac, et **Effacer l'historique** le vide. La tablette montre ses réceptions dans **Transferts**.
+
+**Appareils appairés** indique qui est en ligne. **Dissocier** retire un appareil de la liste, mais il y revient s'il se reconnecte.
+
+## Réglages du Mac
+
+Apparence (Sombre au départ, Clair ou Auto), langue (Système, français, anglais, espagnol, italien), nom de l'appareil, port (`22840`), découverte Bonjour et mises à jour automatiques. **Motifs ignorés**, dans la fiche de chaque dossier, exclut des fichiers côté Mac, par exemple `*.tmp, cache`. La tablette ignore de son côté les fichiers système et les `*.tmp`.
+
+La tablette suit la langue d'Android. Son bouton d'apparence passe du sombre au clair sable, et le choix revient au sombre au lancement suivant.
+
+## Mises à jour et données
+
+Les mises à jour viennent des releases GitHub. Sur le Mac, la signature Developer ID est vérifiée avant l'installation. Sur la tablette, Android demande confirmation.
+
+Le Mac garde ses réglages dans `~/Library/Application Support/mSYNCH/`. La réception d'un fichier très volumineux demande autant de mémoire que sa taille.
